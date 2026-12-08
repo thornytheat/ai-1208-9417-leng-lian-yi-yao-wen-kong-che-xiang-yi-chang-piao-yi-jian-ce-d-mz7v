@@ -1,0 +1,2151 @@
+{
+  "manifest_id": "receiving-scenarios-v1",
+  "version": 1,
+  "description": "收货签收裁决四大叙事场景 + 清洁对照：振荡预警/粘性越界/断报缺证/有界等待恢复",
+  "baselines": [
+    {
+      "lane_id": "LANE-RCV-OSC",
+      "version": 1,
+      "zone_profile": "VACCINE_2_8C",
+      "target_c": 5.0,
+      "prior_mean_c": 5.0,
+      "prior_var_c": 0.64,
+      "prior_strength_n0": 24.0,
+      "prior_alpha0": 1.0,
+      "prior_beta0": 49.0,
+      "probe_bias_c": 0.0,
+      "bin_edges": [
+        -3.0,
+        -1.5,
+        -0.5,
+        0.5,
+        1.5,
+        3.0
+      ],
+      "bin_probs": [
+        0.02,
+        0.08,
+        0.4,
+        0.4,
+        0.08,
+        0.02
+      ]
+    },
+    {
+      "lane_id": "LANE-RCV-LATE",
+      "version": 1,
+      "zone_profile": "VACCINE_2_8C",
+      "target_c": 5.0,
+      "prior_mean_c": 5.0,
+      "prior_var_c": 0.64,
+      "prior_strength_n0": 24.0,
+      "prior_alpha0": 1.0,
+      "prior_beta0": 49.0,
+      "probe_bias_c": 0.0,
+      "bin_edges": [
+        -3.0,
+        -1.5,
+        -0.5,
+        0.5,
+        1.5,
+        3.0
+      ],
+      "bin_probs": [
+        0.02,
+        0.08,
+        0.4,
+        0.4,
+        0.08,
+        0.02
+      ]
+    },
+    {
+      "lane_id": "LANE-RCV-GAP",
+      "version": 1,
+      "zone_profile": "VACCINE_2_8C",
+      "target_c": 5.0,
+      "prior_mean_c": 5.0,
+      "prior_var_c": 0.64,
+      "prior_strength_n0": 24.0,
+      "prior_alpha0": 1.0,
+      "prior_beta0": 49.0,
+      "probe_bias_c": 0.0,
+      "bin_edges": [
+        -3.0,
+        -1.5,
+        -0.5,
+        0.5,
+        1.5,
+        3.0
+      ],
+      "bin_probs": [
+        0.02,
+        0.08,
+        0.4,
+        0.4,
+        0.08,
+        0.02
+      ]
+    },
+    {
+      "lane_id": "LANE-RCV-RESUME",
+      "version": 1,
+      "zone_profile": "VACCINE_2_8C",
+      "target_c": 5.0,
+      "prior_mean_c": 5.0,
+      "prior_var_c": 0.64,
+      "prior_strength_n0": 24.0,
+      "prior_alpha0": 1.0,
+      "prior_beta0": 49.0,
+      "probe_bias_c": 0.0,
+      "bin_edges": [
+        -3.0,
+        -1.5,
+        -0.5,
+        0.5,
+        1.5,
+        3.0
+      ],
+      "bin_probs": [
+        0.02,
+        0.08,
+        0.4,
+        0.4,
+        0.08,
+        0.02
+      ]
+    },
+    {
+      "lane_id": "LANE-RCV-CLEAN",
+      "version": 1,
+      "zone_profile": "VACCINE_2_8C",
+      "target_c": 5.0,
+      "prior_mean_c": 5.0,
+      "prior_var_c": 0.64,
+      "prior_strength_n0": 24.0,
+      "prior_alpha0": 1.0,
+      "prior_beta0": 49.0,
+      "probe_bias_c": 0.0,
+      "bin_edges": [
+        -3.0,
+        -1.5,
+        -0.5,
+        0.5,
+        1.5,
+        3.0
+      ],
+      "bin_probs": [
+        0.02,
+        0.08,
+        0.4,
+        0.4,
+        0.08,
+        0.02
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "case_id": "RC-01-COMPRESSOR-CYCLING",
+      "narrative": "冷机反复启停，箱温贴着2/8上下限来回摆动；漂移裁决必须给预警并留观",
+      "shipment_id": "SHP-RCV-OSC-01",
+      "lane_id": "LANE-RCV-OSC",
+      "zone_profile": "VACCINE_2_8C",
+      "steps": [
+        {
+          "op": "ingest",
+          "label": "cycling-telemetry",
+          "readings": [
+            {
+              "reading_id": "osc-00",
+              "probe_id": "p-compressor",
+              "event_ts": "2026-03-10T08:00:00Z",
+              "value": 2.4,
+              "unit": "C",
+              "zone_profile": "VACCINE_2_8C"
+            },
+            {
+              "reading_id": "osc-01",
+              "probe_id": "p-compressor",
+              "event_ts": "2026-03-10T08:05:00Z",
+              "value": 7.6,
+              "unit": "C",
+              "zone_profile": "VACCINE_2_8C"
+            },
+            {
+              "reading_id": "osc-02",
+              "probe_id": "p-compressor",
+              "event_ts": "2026-03-10T08:10:00Z",
+              "value": 2.4,
+              "unit": "C",
+              "zone_profile": "VACCINE_2_8C"
+            },
+            {
+              "reading_id": "osc-03",
+              "probe_id": "p-compressor",
+              "event_ts": "2026-03-10T08:15:00Z",
+              "value": 7.6,
+              "unit": "C",
+              "zone_profile": "VACCINE_2_8C"
+            },
+            {
+              "reading_id": "osc-04",
+              "probe_id": "p-compressor",
+              "event_ts": "2026-03-10T08:20:00Z",
+              "value": 2.4,
+              "unit": "C",
+              "zone_profile": "VACCINE_2_8C"
+            },
+            {
+              "reading_id": "osc-05",
+              "probe_id": "p-compressor",
+              "event_ts": "2026-03-10T08:25:00Z",
+              "value": 7.6,
+              "unit": "C",
+              "zone_profile": "VACCINE_2_8C"
+            },
+            {
+              "reading_id": "osc-06",
+              "probe_id": "p-compressor",
+              "event_ts": "2026-03-10T08:30:00Z",
+              "value": 2.4,
+              "unit": "C",
+              "zone_profile": "VACCINE_2_8C"
+            },
+            {
+              "reading_id": "osc-07",
+              "probe_id": "p-compressor",
+              "event_ts": "2026-03-10T08:35:00Z",
+              "value": 7.6,
+              "unit": "C",
+              "zone_profile": "VACCINE_2_8C"
+            },
+            {
+              "reading_id": "osc-08",
+              "probe_id": "p-compressor",
+              "event_ts": "2026-03-10T08:40:00Z",
+              "value": 2.4,
+              "unit": "C",
+              "zone_profile": "VACCINE_2_8C"
+            },
+            {
+              "reading_id": "osc-09",
+              "probe_id": "p-compressor",
+              "event_ts": "2026-03-10T08:45:00Z",
+              "value": 7.6,
+              "unit": "C",
+              "zone_profile": "VACCINE_2_8C"
+            },
+            {
+              "reading_id": "osc-10",
+              "probe_id": "p-compressor",
+              "event_ts": "2026-03-10T08:50:00Z",
+              "value": 2.4,
+              "unit": "C",
+              "zone_profile": "VACCINE_2_8C"
+            },
+            {
+              "reading_id": "osc-11",
+              "probe_id": "p-compressor",
+              "event_ts": "2026-03-10T08:55:00Z",
+              "value": 7.6,
+              "unit": "C",
+              "zone_profile": "VACCINE_2_8C"
+            },
+            {
+              "reading_id": "osc-12",
+              "probe_id": "p-compressor",
+              "event_ts": "2026-03-10T09:00:00Z",
+              "value": 2.4,
+              "unit": "C",
+              "zone_profile": "VACCINE_2_8C"
+            },
+            {
+              "reading_id": "osc-13",
+              "probe_id": "p-compressor",
+              "event_ts": "2026-03-10T09:05:00Z",
+              "value": 7.6,
+              "unit": "C",
+              "zone_profile": "VACCINE_2_8C"
+            },
+            {
+              "reading_id": "osc-14",
+              "probe_id": "p-compressor",
+              "event_ts": "2026-03-10T09:10:00Z",
+              "value": 2.4,
+              "unit": "C",
+              "zone_profile": "VACCINE_2_8C"
+            },
+            {
+              "reading_id": "osc-15",
+              "probe_id": "p-compressor",
+              "event_ts": "2026-03-10T09:15:00Z",
+              "value": 7.6,
+              "unit": "C",
+              "zone_profile": "VACCINE_2_8C"
+            },
+            {
+              "reading_id": "osc-16",
+              "probe_id": "p-compressor",
+              "event_ts": "2026-03-10T09:20:00Z",
+              "value": 2.4,
+              "unit": "C",
+              "zone_profile": "VACCINE_2_8C"
+            },
+            {
+              "reading_id": "osc-17",
+              "probe_id": "p-compressor",
+              "event_ts": "2026-03-10T09:25:00Z",
+              "value": 7.6,
+              "unit": "C",
+              "zone_profile": "VACCINE_2_8C"
+            },
+            {
+              "reading_id": "osc-18",
+              "probe_id": "p-compressor",
+              "event_ts": "2026-03-10T09:30:00Z",
+              "value": 2.4,
+              "unit": "C",
+              "zone_profile": "VACCINE_2_8C"
+            },
+            {
+              "reading_id": "osc-19",
+              "probe_id": "p-compressor",
+              "event_ts": "2026-03-10T09:35:00Z",
+              "value": 7.6,
+              "unit": "C",
+              "zone_profile": "VACCINE_2_8C"
+            },
+            {
+              "reading_id": "osc-20",
+              "probe_id": "p-compressor",
+              "event_ts": "2026-03-10T09:40:00Z",
+              "value": 2.4,
+              "unit": "C",
+              "zone_profile": "VACCINE_2_8C"
+            },
+            {
+              "reading_id": "osc-21",
+              "probe_id": "p-compressor",
+              "event_ts": "2026-03-10T09:45:00Z",
+              "value": 7.6,
+              "unit": "C",
+              "zone_profile": "VACCINE_2_8C"
+            },
+            {
+              "reading_id": "osc-22",
+              "probe_id": "p-compressor",
+              "event_ts": "2026-03-10T09:50:00Z",
+              "value": 2.4,
+              "unit": "C",
+              "zone_profile": "VACCINE_2_8C"
+            },
+            {
+              "reading_id": "osc-23",
+              "probe_id": "p-compressor",
+              "event_ts": "2026-03-10T09:55:00Z",
+              "value": 7.6,
+              "unit": "C",
+              "zone_profile": "VACCINE_2_8C"
+            }
+          ]
+        },
+        {
+          "op": "receive",
+          "label": "receiving-review",
+          "trip_start_ms": 1773129600000,
+          "trip_end_ms": 1773136500000,
+          "opened_at_ms": 1773136800000,
+          "wait_max_ms": 600000,
+          "deadline_ms": 1773137400000,
+          "as_of_ms": 1773137700000,
+          "cadence_ms": 300000,
+          "expect": {
+            "disposition": "HOLD_OBSERVATION",
+            "session_state": "HELD",
+            "base_decision": "QUARANTINE_HOLD",
+            "drift_severity": "WARNING",
+            "oscillation_detected": true,
+            "reason_code": "COMPRESSOR_CYCLING_OSCILLATION_WARNING",
+            "coverage_ratio_min": 0.99,
+            "sticky_evidence_count_min": 0
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "RC-02-LATE-LONG-EXCURSION",
+      "narrative": "晚到记录坐实40分钟长时越界；其后120条密集合规补报不得冲淡粘性留观依据",
+      "shipment_id": "SHP-RCV-LATE-02",
+      "lane_id": "LANE-RCV-LATE",
+      "zone_profile": "VACCINE_2_8C",
+      "steps": [
+        {
+          "op": "ingest",
+          "label": "live-grid-with-hole-0800-1200",
+          "readings": [
+            {
+              "reading_id": "live-e-00",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T08:00:00Z",
+              "value": 4.9,
+              "unit": "C"
+            },
+            {
+              "reading_id": "live-e-01",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T08:05:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "live-e-02",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T08:10:00Z",
+              "value": 5.1,
+              "unit": "C"
+            },
+            {
+              "reading_id": "live-e-03",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T08:15:00Z",
+              "value": 4.9,
+              "unit": "C"
+            },
+            {
+              "reading_id": "live-e-04",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T08:20:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "live-e-05",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T08:25:00Z",
+              "value": 5.1,
+              "unit": "C"
+            },
+            {
+              "reading_id": "live-e-06",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T08:30:00Z",
+              "value": 4.9,
+              "unit": "C"
+            },
+            {
+              "reading_id": "live-e-07",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T08:35:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "live-e-08",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T08:40:00Z",
+              "value": 5.1,
+              "unit": "C"
+            },
+            {
+              "reading_id": "live-e-09",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T08:45:00Z",
+              "value": 4.9,
+              "unit": "C"
+            },
+            {
+              "reading_id": "live-e-10",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T08:50:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "live-e-11",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T08:55:00Z",
+              "value": 5.1,
+              "unit": "C"
+            },
+            {
+              "reading_id": "live-p-00",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T09:45:00Z",
+              "value": 4.9,
+              "unit": "C"
+            },
+            {
+              "reading_id": "live-p-01",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T09:50:00Z",
+              "value": 5.1,
+              "unit": "C"
+            },
+            {
+              "reading_id": "live-p-02",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T09:55:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "live-p-03",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:00:00Z",
+              "value": 4.9,
+              "unit": "C"
+            },
+            {
+              "reading_id": "live-p-04",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:05:00Z",
+              "value": 5.1,
+              "unit": "C"
+            },
+            {
+              "reading_id": "live-p-05",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:10:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "live-p-06",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:15:00Z",
+              "value": 4.9,
+              "unit": "C"
+            },
+            {
+              "reading_id": "live-p-07",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:20:00Z",
+              "value": 5.1,
+              "unit": "C"
+            },
+            {
+              "reading_id": "live-p-08",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:25:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "live-p-09",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:30:00Z",
+              "value": 4.9,
+              "unit": "C"
+            },
+            {
+              "reading_id": "live-p-10",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:35:00Z",
+              "value": 5.1,
+              "unit": "C"
+            },
+            {
+              "reading_id": "live-p-11",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:40:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "live-p-12",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:45:00Z",
+              "value": 4.9,
+              "unit": "C"
+            },
+            {
+              "reading_id": "live-p-13",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:50:00Z",
+              "value": 5.1,
+              "unit": "C"
+            },
+            {
+              "reading_id": "live-p-14",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:55:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "live-p-15",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:00:00Z",
+              "value": 4.9,
+              "unit": "C"
+            },
+            {
+              "reading_id": "live-p-16",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:05:00Z",
+              "value": 5.1,
+              "unit": "C"
+            },
+            {
+              "reading_id": "live-p-17",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:10:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "live-p-18",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:15:00Z",
+              "value": 4.9,
+              "unit": "C"
+            },
+            {
+              "reading_id": "live-p-19",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:20:00Z",
+              "value": 5.1,
+              "unit": "C"
+            },
+            {
+              "reading_id": "live-p-20",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:25:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "live-p-21",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:30:00Z",
+              "value": 4.9,
+              "unit": "C"
+            },
+            {
+              "reading_id": "live-p-22",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:35:00Z",
+              "value": 5.1,
+              "unit": "C"
+            },
+            {
+              "reading_id": "live-p-23",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:40:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "live-p-24",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:45:00Z",
+              "value": 4.9,
+              "unit": "C"
+            },
+            {
+              "reading_id": "live-p-25",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:50:00Z",
+              "value": 5.1,
+              "unit": "C"
+            },
+            {
+              "reading_id": "live-p-26",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:55:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "live-p-27",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T12:00:00Z",
+              "value": 4.9,
+              "unit": "C"
+            }
+          ]
+        },
+        {
+          "op": "ingest",
+          "label": "late-long-excursion-0900-0940",
+          "readings": [
+            {
+              "reading_id": "late-x-0",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T09:00:00Z",
+              "value": 9.4,
+              "unit": "C"
+            },
+            {
+              "reading_id": "late-x-1",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T09:05:00Z",
+              "value": 9.6,
+              "unit": "C"
+            },
+            {
+              "reading_id": "late-x-2",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T09:10:00Z",
+              "value": 9.8,
+              "unit": "C"
+            },
+            {
+              "reading_id": "late-x-3",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T09:15:00Z",
+              "value": 10.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "late-x-4",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T09:20:00Z",
+              "value": 10.2,
+              "unit": "C"
+            },
+            {
+              "reading_id": "late-x-5",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T09:25:00Z",
+              "value": 10.4,
+              "unit": "C"
+            },
+            {
+              "reading_id": "late-x-6",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T09:30:00Z",
+              "value": 10.6,
+              "unit": "C"
+            },
+            {
+              "reading_id": "late-x-7",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T09:35:00Z",
+              "value": 10.8,
+              "unit": "C"
+            },
+            {
+              "reading_id": "late-x-8",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T09:40:00Z",
+              "value": 11.0,
+              "unit": "C"
+            }
+          ]
+        },
+        {
+          "op": "receive",
+          "label": "late-confirmation-hold",
+          "trip_start_ms": 1773129600000,
+          "trip_end_ms": 1773144000000,
+          "opened_at_ms": 1773144000000,
+          "wait_max_ms": 600000,
+          "deadline_ms": 1773144600000,
+          "as_of_ms": 1773144600000,
+          "cadence_ms": 300000,
+          "expect": {
+            "disposition": "HOLD_OBSERVATION",
+            "reason_code": "STICKY_LONG_EXCURSION_EVIDENCE",
+            "sticky_evidence_count_min": 1,
+            "material_gap_count_min": 0,
+            "oscillation_detected": false
+          }
+        },
+        {
+          "op": "ingest",
+          "label": "dense-compliant-backfill-1000-1159",
+          "readings": [
+            {
+              "reading_id": "dense-000",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:00:00Z",
+              "value": 4.85,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-001",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:01:00Z",
+              "value": 5.06,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-002",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:02:00Z",
+              "value": 4.94,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-003",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:03:00Z",
+              "value": 5.15,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-004",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:04:00Z",
+              "value": 5.03,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-005",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:05:00Z",
+              "value": 4.91,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-006",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:06:00Z",
+              "value": 5.12,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-007",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:07:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-008",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:08:00Z",
+              "value": 4.88,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-009",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:09:00Z",
+              "value": 5.09,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-010",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:10:00Z",
+              "value": 4.97,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-011",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:11:00Z",
+              "value": 4.85,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-012",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:12:00Z",
+              "value": 5.06,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-013",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:13:00Z",
+              "value": 4.94,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-014",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:14:00Z",
+              "value": 5.15,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-015",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:15:00Z",
+              "value": 5.03,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-016",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:16:00Z",
+              "value": 4.91,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-017",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:17:00Z",
+              "value": 5.12,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-018",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:18:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-019",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:19:00Z",
+              "value": 4.88,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-020",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:20:00Z",
+              "value": 5.09,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-021",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:21:00Z",
+              "value": 4.97,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-022",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:22:00Z",
+              "value": 4.85,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-023",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:23:00Z",
+              "value": 5.06,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-024",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:24:00Z",
+              "value": 4.94,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-025",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:25:00Z",
+              "value": 5.15,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-026",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:26:00Z",
+              "value": 5.03,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-027",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:27:00Z",
+              "value": 4.91,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-028",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:28:00Z",
+              "value": 5.12,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-029",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:29:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-030",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:30:00Z",
+              "value": 4.88,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-031",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:31:00Z",
+              "value": 5.09,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-032",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:32:00Z",
+              "value": 4.97,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-033",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:33:00Z",
+              "value": 4.85,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-034",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:34:00Z",
+              "value": 5.06,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-035",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:35:00Z",
+              "value": 4.94,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-036",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:36:00Z",
+              "value": 5.15,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-037",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:37:00Z",
+              "value": 5.03,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-038",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:38:00Z",
+              "value": 4.91,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-039",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:39:00Z",
+              "value": 5.12,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-040",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:40:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-041",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:41:00Z",
+              "value": 4.88,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-042",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:42:00Z",
+              "value": 5.09,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-043",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:43:00Z",
+              "value": 4.97,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-044",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:44:00Z",
+              "value": 4.85,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-045",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:45:00Z",
+              "value": 5.06,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-046",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:46:00Z",
+              "value": 4.94,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-047",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:47:00Z",
+              "value": 5.15,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-048",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:48:00Z",
+              "value": 5.03,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-049",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:49:00Z",
+              "value": 4.91,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-050",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:50:00Z",
+              "value": 5.12,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-051",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:51:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-052",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:52:00Z",
+              "value": 4.88,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-053",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:53:00Z",
+              "value": 5.09,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-054",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:54:00Z",
+              "value": 4.97,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-055",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:55:00Z",
+              "value": 4.85,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-056",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:56:00Z",
+              "value": 5.06,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-057",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:57:00Z",
+              "value": 4.94,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-058",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:58:00Z",
+              "value": 5.15,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-059",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T10:59:00Z",
+              "value": 5.03,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-060",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:00:00Z",
+              "value": 4.91,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-061",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:01:00Z",
+              "value": 5.12,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-062",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:02:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-063",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:03:00Z",
+              "value": 4.88,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-064",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:04:00Z",
+              "value": 5.09,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-065",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:05:00Z",
+              "value": 4.97,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-066",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:06:00Z",
+              "value": 4.85,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-067",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:07:00Z",
+              "value": 5.06,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-068",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:08:00Z",
+              "value": 4.94,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-069",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:09:00Z",
+              "value": 5.15,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-070",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:10:00Z",
+              "value": 5.03,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-071",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:11:00Z",
+              "value": 4.91,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-072",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:12:00Z",
+              "value": 5.12,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-073",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:13:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-074",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:14:00Z",
+              "value": 4.88,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-075",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:15:00Z",
+              "value": 5.09,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-076",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:16:00Z",
+              "value": 4.97,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-077",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:17:00Z",
+              "value": 4.85,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-078",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:18:00Z",
+              "value": 5.06,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-079",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:19:00Z",
+              "value": 4.94,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-080",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:20:00Z",
+              "value": 5.15,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-081",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:21:00Z",
+              "value": 5.03,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-082",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:22:00Z",
+              "value": 4.91,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-083",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:23:00Z",
+              "value": 5.12,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-084",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:24:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-085",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:25:00Z",
+              "value": 4.88,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-086",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:26:00Z",
+              "value": 5.09,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-087",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:27:00Z",
+              "value": 4.97,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-088",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:28:00Z",
+              "value": 4.85,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-089",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:29:00Z",
+              "value": 5.06,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-090",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:30:00Z",
+              "value": 4.94,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-091",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:31:00Z",
+              "value": 5.15,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-092",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:32:00Z",
+              "value": 5.03,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-093",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:33:00Z",
+              "value": 4.91,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-094",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:34:00Z",
+              "value": 5.12,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-095",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:35:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-096",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:36:00Z",
+              "value": 4.88,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-097",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:37:00Z",
+              "value": 5.09,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-098",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:38:00Z",
+              "value": 4.97,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-099",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:39:00Z",
+              "value": 4.85,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-100",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:40:00Z",
+              "value": 5.06,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-101",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:41:00Z",
+              "value": 4.94,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-102",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:42:00Z",
+              "value": 5.15,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-103",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:43:00Z",
+              "value": 5.03,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-104",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:44:00Z",
+              "value": 4.91,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-105",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:45:00Z",
+              "value": 5.12,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-106",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:46:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-107",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:47:00Z",
+              "value": 4.88,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-108",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:48:00Z",
+              "value": 5.09,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-109",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:49:00Z",
+              "value": 4.97,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-110",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:50:00Z",
+              "value": 4.85,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-111",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:51:00Z",
+              "value": 5.06,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-112",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:52:00Z",
+              "value": 4.94,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-113",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:53:00Z",
+              "value": 5.15,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-114",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:54:00Z",
+              "value": 5.03,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-115",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:55:00Z",
+              "value": 4.91,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-116",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:56:00Z",
+              "value": 5.12,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-117",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:57:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-118",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:58:00Z",
+              "value": 4.88,
+              "unit": "C"
+            },
+            {
+              "reading_id": "dense-119",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T11:59:00Z",
+              "value": 5.09,
+              "unit": "C"
+            }
+          ]
+        },
+        {
+          "op": "receive",
+          "label": "after-dense-supplements",
+          "trip_start_ms": 1773129600000,
+          "trip_end_ms": 1773144000000,
+          "opened_at_ms": 1773144000000,
+          "wait_max_ms": 600000,
+          "deadline_ms": 1773144600000,
+          "as_of_ms": 1773145200000,
+          "cadence_ms": 300000,
+          "expect": {
+            "disposition": "HOLD_OBSERVATION",
+            "reason_code": "STICKY_LONG_EXCURSION_EVIDENCE",
+            "sticky_evidence_count_min": 1,
+            "base_decision": "RELEASE",
+            "drift_severity": "STABLE",
+            "coverage_ratio_min": 0.99
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "RC-03-GAP-RETRACT-MISREAD",
+      "narrative": "撤回断报旁的错读(19C尖峰)后，基裁决回到RELEASE，但08:30-09:15缺证时段仍不能算正常，须留观",
+      "shipment_id": "SHP-RCV-GAP-03",
+      "lane_id": "LANE-RCV-GAP",
+      "zone_profile": "VACCINE_2_8C",
+      "steps": [
+        {
+          "op": "ingest",
+          "label": "gap-with-adjacent-misread",
+          "readings": [
+            {
+              "reading_id": "g-ok-0",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T08:00:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "g-ok-1",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T08:05:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "g-ok-2",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T08:10:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "g-ok-3",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T08:15:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "g-ok-4",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T08:20:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "g-ok-5",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T08:25:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "g-ok-6",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T08:30:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "wrong-adj",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T08:50:00Z",
+              "value": 19.0,
+              "unit": "C",
+              "fault_code": null
+            },
+            {
+              "reading_id": "g-after-0",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T09:15:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "g-after-1",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T09:20:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "g-after-2",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T09:25:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "g-after-3",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T09:30:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "g-after-4",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T09:35:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "g-after-5",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T09:40:00Z",
+              "value": 5.0,
+              "unit": "C"
+            }
+          ]
+        },
+        {
+          "op": "receive",
+          "label": "before-retract-recall",
+          "trip_start_ms": 1773129600000,
+          "trip_end_ms": 1773135600000,
+          "opened_at_ms": 1773135600000,
+          "wait_max_ms": 600000,
+          "deadline_ms": 1773136200000,
+          "as_of_ms": 1773136200000,
+          "cadence_ms": 300000,
+          "expect": {
+            "disposition": "RECALL_INSPECT",
+            "base_decision": "RECALL_INSPECT"
+          }
+        },
+        {
+          "op": "retract",
+          "reading_id": "wrong-adj",
+          "reason": "misread_adjacent_to_telemetry_gap_probe_detached"
+        },
+        {
+          "op": "receive",
+          "label": "after-retract-gap-still-unproven",
+          "trip_start_ms": 1773129600000,
+          "trip_end_ms": 1773135600000,
+          "opened_at_ms": 1773135600000,
+          "wait_max_ms": 600000,
+          "deadline_ms": 1773136200000,
+          "as_of_ms": 1773136200000,
+          "cadence_ms": 300000,
+          "expect": {
+            "disposition": "HOLD_OBSERVATION",
+            "session_state": "HELD",
+            "base_decision": "RELEASE",
+            "reason_code": "EVIDENCE_GAP_UNRESOLVED_AT_DEADLINE",
+            "reason_contains": "missing evidence",
+            "material_gap_count_min": 1,
+            "gap_count_min": 1,
+            "gap_contains_ts": 1773132600000,
+            "sticky_evidence_count_min": 0
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "RC-04-BOUNDED-WAIT-RESUME",
+      "narrative": "卸货后有界等待补报：窗口内WAITING，超时缺证转留观；补报补齐覆盖后系统恢复签收并记录RESUME过渡",
+      "shipment_id": "SHP-RCV-RESUME-04",
+      "lane_id": "LANE-RCV-RESUME",
+      "zone_profile": "VACCINE_2_8C",
+      "steps": [
+        {
+          "op": "ingest",
+          "label": "partial-before-unload",
+          "readings": [
+            {
+              "reading_id": "res-pre-0",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T08:00:00Z",
+              "value": 4.92,
+              "unit": "C"
+            },
+            {
+              "reading_id": "res-pre-1",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T08:05:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "res-pre-2",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T08:10:00Z",
+              "value": 5.08,
+              "unit": "C"
+            },
+            {
+              "reading_id": "res-pre-3",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T08:15:00Z",
+              "value": 4.92,
+              "unit": "C"
+            },
+            {
+              "reading_id": "res-pre-4",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T08:20:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "res-pre-5",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T08:25:00Z",
+              "value": 5.08,
+              "unit": "C"
+            },
+            {
+              "reading_id": "res-pre-6",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T08:30:00Z",
+              "value": 4.92,
+              "unit": "C"
+            },
+            {
+              "reading_id": "res-pre-7",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T08:35:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "res-pre-8",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T08:40:00Z",
+              "value": 5.08,
+              "unit": "C"
+            },
+            {
+              "reading_id": "res-miss-0",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T08:45:00Z",
+              "value": null,
+              "unit": "C"
+            }
+          ]
+        },
+        {
+          "op": "receive",
+          "label": "within-wait-window",
+          "trip_start_ms": 1773129600000,
+          "trip_end_ms": 1773134400000,
+          "opened_at_ms": 1773132600000,
+          "wait_max_ms": 600000,
+          "deadline_ms": 1773133200000,
+          "as_of_ms": 1773132720000,
+          "cadence_ms": 300000,
+          "expect": {
+            "disposition": "WAITING_SUPPLEMENT",
+            "session_state": "OPEN",
+            "reason_code": "EVIDENCE_GAP_WAITING_SUPPLEMENT",
+            "wait_remaining_ms": 480000,
+            "material_gap_count_min": 1
+          }
+        },
+        {
+          "op": "receive",
+          "label": "deadline-exceeded-hold",
+          "trip_start_ms": 1773129600000,
+          "trip_end_ms": 1773134400000,
+          "opened_at_ms": 1773132600000,
+          "wait_max_ms": 600000,
+          "deadline_ms": 1773133200000,
+          "as_of_ms": 1773133500000,
+          "cadence_ms": 300000,
+          "expect": {
+            "disposition": "HOLD_OBSERVATION",
+            "reason_code": "EVIDENCE_GAP_UNRESOLVED_AT_DEADLINE",
+            "transition_contains": "DEADLINE_TIMEOUT_HOLD"
+          }
+        },
+        {
+          "op": "ingest",
+          "label": "gap-filling-supplements",
+          "readings": [
+            {
+              "reading_id": "res-fill-0",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T08:45:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "res-fill-1",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T08:50:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "res-fill-2",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T08:55:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "res-fill-3",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T09:00:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "res-fill-4",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T09:05:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "res-fill-5",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T09:10:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "res-fill-6",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T09:15:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "res-fill-7",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T09:20:00Z",
+              "value": 5.0,
+              "unit": "C"
+            }
+          ]
+        },
+        {
+          "op": "receive",
+          "label": "evidence-restored-resume",
+          "trip_start_ms": 1773129600000,
+          "trip_end_ms": 1773134400000,
+          "opened_at_ms": 1773132600000,
+          "wait_max_ms": 600000,
+          "deadline_ms": 1773133200000,
+          "as_of_ms": 1773134700000,
+          "cadence_ms": 300000,
+          "expect": {
+            "disposition": "SIGN_OFF",
+            "session_state": "SIGNED_OFF",
+            "coverage_ratio_min": 0.99,
+            "case_has_transition": "RESUME_SIGN_OFF"
+          }
+        }
+      ]
+    },
+    {
+      "case_id": "RC-05-CLEAN-TRIP-SIGNOFF",
+      "narrative": "全程合规且覆盖完整的普通车次直接签收",
+      "shipment_id": "SHP-RCV-CLEAN-05",
+      "lane_id": "LANE-RCV-CLEAN",
+      "zone_profile": "VACCINE_2_8C",
+      "steps": [
+        {
+          "op": "ingest",
+          "label": "clean-trip",
+          "readings": [
+            {
+              "reading_id": "clean-00",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T08:00:00Z",
+              "value": 4.85,
+              "unit": "C"
+            },
+            {
+              "reading_id": "clean-01",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T08:05:00Z",
+              "value": 5.15,
+              "unit": "C"
+            },
+            {
+              "reading_id": "clean-02",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T08:10:00Z",
+              "value": 5.1,
+              "unit": "C"
+            },
+            {
+              "reading_id": "clean-03",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T08:15:00Z",
+              "value": 5.05,
+              "unit": "C"
+            },
+            {
+              "reading_id": "clean-04",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T08:20:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "clean-05",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T08:25:00Z",
+              "value": 4.95,
+              "unit": "C"
+            },
+            {
+              "reading_id": "clean-06",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T08:30:00Z",
+              "value": 4.9,
+              "unit": "C"
+            },
+            {
+              "reading_id": "clean-07",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T08:35:00Z",
+              "value": 4.85,
+              "unit": "C"
+            },
+            {
+              "reading_id": "clean-08",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T08:40:00Z",
+              "value": 5.15,
+              "unit": "C"
+            },
+            {
+              "reading_id": "clean-09",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T08:45:00Z",
+              "value": 5.1,
+              "unit": "C"
+            },
+            {
+              "reading_id": "clean-10",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T08:50:00Z",
+              "value": 5.05,
+              "unit": "C"
+            },
+            {
+              "reading_id": "clean-11",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T08:55:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "clean-12",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T09:00:00Z",
+              "value": 4.95,
+              "unit": "C"
+            },
+            {
+              "reading_id": "clean-13",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T09:05:00Z",
+              "value": 4.9,
+              "unit": "C"
+            },
+            {
+              "reading_id": "clean-14",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T09:10:00Z",
+              "value": 4.85,
+              "unit": "C"
+            },
+            {
+              "reading_id": "clean-15",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T09:15:00Z",
+              "value": 5.15,
+              "unit": "C"
+            },
+            {
+              "reading_id": "clean-16",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T09:20:00Z",
+              "value": 5.1,
+              "unit": "C"
+            },
+            {
+              "reading_id": "clean-17",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T09:25:00Z",
+              "value": 5.05,
+              "unit": "C"
+            },
+            {
+              "reading_id": "clean-18",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T09:30:00Z",
+              "value": 5.0,
+              "unit": "C"
+            },
+            {
+              "reading_id": "clean-19",
+              "probe_id": "p1",
+              "event_ts": "2026-03-10T09:35:00Z",
+              "value": 4.95,
+              "unit": "C"
+            }
+          ]
+        },
+        {
+          "op": "receive",
+          "label": "final-signoff",
+          "trip_start_ms": 1773129600000,
+          "trip_end_ms": 1773135300000,
+          "opened_at_ms": 1773135300000,
+          "wait_max_ms": 600000,
+          "deadline_ms": 1773135900000,
+          "as_of_ms": 1773136800000,
+          "cadence_ms": 300000,
+          "expect": {
+            "disposition": "SIGN_OFF",
+            "base_decision": "RELEASE",
+            "reason_code": "RECEIVING_SIGN_OFF",
+            "coverage_ratio_min": 0.99,
+            "material_gap_count_min": 0
+          }
+        }
+      ]
+    }
+  ]
+}

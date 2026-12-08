@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from typing import Sequence
+from typing import Any, Sequence
 
 from coldchain_drift_guard.fleet_ledger.contracts import LaneBaseline
 from coldchain_drift_guard.unit_harmonizer.contracts import HarmonizedReading
@@ -73,6 +73,66 @@ def _assign_bin(value: float, edges: Sequence[float]) -> int:
         if value < edges[idx + 1]:
             return idx
     return num_bins - 1
+
+
+def detect_compressor_oscillation(
+    window: Sequence[HarmonizedReading],
+    config: DriftConfig,
+) -> dict[str, Any]:
+    """Recognize repeated compressor cycling: alternating swings that hug band edges.
+
+    The pattern is a temperature trace that repeatedly reverses direction between
+    points close to the configured low/high limits (zone-normalized deviation near
+    +/-1). Such a trace can stay formally inside the band on every sample, so the
+    PSI/JSD ``all_normal`` guard and one-sided CUSUM may under-report it; this
+    dedicated signature guarantees a WARNING-level drift ruling.
+    """
+    if len(window) < 3:
+        return {
+            "oscillation_detected": False,
+            "oscillation_reversals": 0,
+            "oscillation_cycles": 0,
+            "bound_hug_count": 0,
+            "oscillation_amplitude_c": 0.0,
+        }
+
+    norm = [float(item.normalized_deviation) for item in window]
+    temps = [float(item.celsius_calibrated) for item in window]
+
+    bound_hugs = sum(1 for value in norm if abs(value) >= config.oscillation_hug_norm)
+
+    # Count qualified alternating swings and direction reversals.
+    qualified_swing: list[bool] = [False] * len(window)
+    amplitudes: list[float] = []
+    for i in range(1, len(window)):
+        swing_norm = abs(norm[i] - norm[i - 1])
+        if swing_norm >= config.oscillation_min_swing_norm:
+            qualified_swing[i] = True
+            amplitudes.append(abs(temps[i] - temps[i - 1]))
+
+    reversals = 0
+    for i in range(2, len(window)):
+        into_current = norm[i] - norm[i - 1]
+        into_previous = norm[i - 1] - norm[i - 2]
+        if (
+            qualified_swing[i]
+            and qualified_swing[i - 1]
+            and into_current * into_previous < 0.0
+        ):
+            reversals += 1
+
+    amplitude_c = max(amplitudes) if amplitudes else 0.0
+    detected = (
+        reversals >= config.oscillation_min_reversals
+        and bound_hugs >= config.oscillation_min_bound_hugs
+    )
+    return {
+        "oscillation_detected": detected,
+        "oscillation_reversals": reversals,
+        "oscillation_cycles": reversals // 2,
+        "bound_hug_count": bound_hugs,
+        "oscillation_amplitude_c": amplitude_c,
+    }
 
 
 class ThermalDriftService:
@@ -185,6 +245,13 @@ class ThermalDriftService:
         else:
             severity = DriftSeverity.STABLE
 
+        # Dedicated compressor-cycling signature: repeated edge-hugging swings
+        # must surface as at least a WARNING even when every sample is in-band and
+        # the distribution/CUSUM guards are dampened by the all-normal guard.
+        oscillation = detect_compressor_oscillation(window, self._config)
+        if oscillation["oscillation_detected"] and severity == DriftSeverity.STABLE:
+            severity = DriftSeverity.WARNING
+
         return ThermalDriftReport(
             lane_id=baseline.lane_id,
             baseline_version=baseline.version,
@@ -202,6 +269,11 @@ class ThermalDriftService:
             severity=severity,
             drift_detected=(severity != DriftSeverity.STABLE),
             causal_verified=True,
+            oscillation_detected=oscillation["oscillation_detected"],
+            oscillation_reversals=oscillation["oscillation_reversals"],
+            oscillation_cycles=oscillation["oscillation_cycles"],
+            bound_hug_count=oscillation["bound_hug_count"],
+            oscillation_amplitude_c=oscillation["oscillation_amplitude_c"],
         )
 
     def evaluate_causal_prefix(

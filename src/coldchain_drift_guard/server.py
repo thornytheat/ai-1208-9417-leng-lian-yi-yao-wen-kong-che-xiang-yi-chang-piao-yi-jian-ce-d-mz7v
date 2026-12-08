@@ -12,6 +12,8 @@ from urllib.parse import urlparse
 
 from coldchain_drift_guard.fleet_ledger import LedgerError, LedgerErrorCode
 from coldchain_drift_guard.probe_intake import IntakeError
+from coldchain_drift_guard.probe_intake.service import normalize_utc_ms
+from coldchain_drift_guard.receiving_gate import build_synthetic_manifest, load_manifest
 from coldchain_drift_guard.release_policy import PolicyError
 from coldchain_drift_guard.runtime import ColdChainRuntime
 from coldchain_drift_guard.unit_harmonizer import UnitError
@@ -19,6 +21,7 @@ from coldchain_drift_guard.unit_harmonizer import UnitError
 _READINGS_RE = re.compile(r"^/api/v1/shipments/([^/]+)/readings$")
 _RETRACT_RE = re.compile(r"^/api/v1/shipments/([^/]+)/retract$")
 _VERDICT_RE = re.compile(r"^/api/v1/shipments/([^/]+)/verdict$")
+_RECEIVING_RE = re.compile(r"^/api/v1/shipments/([^/]+)/receiving$")
 
 ROUTE_CATALOG: tuple[dict[str, str], ...] = (
     {"method": "GET", "path": "/healthz", "description": "Service and SQLite WAL health"},
@@ -41,7 +44,22 @@ ROUTE_CATALOG: tuple[dict[str, str], ...] = (
     {
         "method": "GET",
         "path": "/api/v1/shipments/<id>/verdict",
-        "description": "Query active verdict, history, and retraction audit",
+        "description": "Query active verdict, history, retraction audit, and receiving ledger",
+    },
+    {
+        "method": "POST",
+        "path": "/api/v1/shipments/<id>/receiving",
+        "description": "Goods-receipt sign-off adjudication (hold/resume) reusing trip evaluation",
+    },
+    {
+        "method": "GET",
+        "path": "/api/v1/ledger/reconcile",
+        "description": "Reconcile SQLite ledger counts, checksums, and invariants",
+    },
+    {
+        "method": "POST",
+        "path": "/api/v1/replay",
+        "description": "Run a receiving replay manifest (sequential/concurrent) with reconciliation",
     },
 )
 
@@ -116,6 +134,13 @@ class ColdChainRequestHandler(BaseHTTPRequestHandler):
                     "service": "coldchain-drift-guard",
                     "routes": list(ROUTE_CATALOG),
                 },
+            )
+            return
+
+        if path == "/api/v1/ledger/reconcile":
+            report = runtime.reconcile_ledger()
+            self._send_json(
+                HTTPStatus.OK if report.get("ok") else HTTPStatus.CONFLICT, report
             )
             return
 
@@ -227,6 +252,64 @@ class ColdChainRequestHandler(BaseHTTPRequestHandler):
                     reason=reason,
                 )
                 self._send_json(HTTPStatus.OK, result)
+                return
+
+            receiving_match = _RECEIVING_RE.match(path)
+            if receiving_match is not None:
+                shipment_id = receiving_match.group(1)
+
+                def _ms(field: str) -> int | None:
+                    if field not in body or body[field] is None:
+                        return None
+                    value = body[field]
+                    if isinstance(value, str):
+                        return normalize_utc_ms(value)
+                    return int(value)
+
+                result = runtime.adjudicate_receiving(
+                    shipment_id=shipment_id,
+                    lane_id=str(body["lane_id"]) if body.get("lane_id") else None,
+                    zone_profile=str(body.get("zone_profile", "VACCINE_2_8C")),
+                    as_of_ms=_ms("as_of_ms") or _ms("as_of"),
+                    opened_at_ms=_ms("opened_at_ms") or _ms("opened_at"),
+                    deadline_ms=_ms("deadline_ms"),
+                    wait_max_ms=_ms("wait_max_ms") or _ms("wait_max"),
+                    trip_start_ms=_ms("trip_start_ms") or _ms("trip_start"),
+                    trip_end_ms=_ms("trip_end_ms") or _ms("trip_end"),
+                    cadence_ms=_ms("cadence_ms") or _ms("cadence"),
+                )
+                self._send_json(HTTPStatus.OK, {"status": "ok", "receiving": result})
+                return
+
+            if path == "/api/v1/replay":
+                mode = str(body.get("mode", "concurrent")).strip().lower()
+                workers = int(body.get("workers", 4))
+                if body.get("manifest") is not None:
+                    manifest = body["manifest"]
+                elif body.get("manifest_path"):
+                    manifest = load_manifest(str(body["manifest_path"]))
+                elif int(body.get("synthetic_cases", 0) or 0) > 0:
+                    manifest = build_synthetic_manifest(
+                        case_count=int(body["synthetic_cases"]),
+                        readings_per_case=int(body.get("readings_per_case", 60)),
+                        seed=int(body.get("seed", 20261208)),
+                    )
+                else:
+                    manifest = load_manifest(
+                        str(
+                            Path(__file__).resolve().parents[2]
+                            / "fixtures"
+                            / "receiving_scenarios.json"
+                        )
+                    )
+                if mode == "compare":
+                    result = runtime.run_replay_compare(manifest, workers=workers)
+                else:
+                    result = runtime.run_replay(manifest, mode=mode, workers=workers)
+                self._send_json(
+                    HTTPStatus.OK if result.get("status") == "ok" else HTTPStatus.CONFLICT,
+                    result,
+                )
                 return
 
             self._send_json(

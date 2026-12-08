@@ -11,6 +11,7 @@ from .service import (
     ThermalDriftService,
     compute_smoothed_jsd,
     compute_smoothed_psi,
+    detect_compressor_oscillation,
 )
 
 __all__ = [
@@ -22,4 +23,5 @@ __all__ = [
     "ThermalDriftService",
     "compute_smoothed_jsd",
     "compute_smoothed_psi",
+    "detect_compressor_oscillation",
 ]

@@ -18,11 +18,14 @@ from coldchain_drift_guard.probe_intake.contracts import ProbeReading, ReadingSt
 
 from .contracts import (
     BenchMetrics,
+    EvidenceStatus,
+    ExcursionEvidenceRecord,
     FuzzCaseReport,
     FuzzSuiteReport,
     LaneBaseline,
     LedgerError,
     LedgerErrorCode,
+    PersistedReceivingDecision,
     PersistedVerdict,
     RetractionAuditEntry,
     VerdictStatus,
@@ -139,6 +142,52 @@ class FleetLedgerService:
                     );
                     CREATE INDEX IF NOT EXISTS idx_retraction_shipment
                         ON retraction_audit(shipment_id, retracted_at_ms);
+
+                    CREATE TABLE IF NOT EXISTS excursion_evidence (
+                        evidence_id TEXT PRIMARY KEY,
+                        shipment_id TEXT NOT NULL,
+                        lane_id TEXT NOT NULL,
+                        interval_start_ms INTEGER NOT NULL,
+                        interval_end_ms INTEGER NOT NULL,
+                        duration_ms INTEGER NOT NULL,
+                        severity TEXT NOT NULL,
+                        peak_temp_c REAL,
+                        trough_temp_c REAL,
+                        source_reading_ids_json TEXT NOT NULL,
+                        late_reading_ids_json TEXT NOT NULL,
+                        confirmed_via TEXT NOT NULL,
+                        first_confirmed_at_ms INTEGER NOT NULL,
+                        last_reconfirmed_at_ms INTEGER NOT NULL,
+                        status TEXT NOT NULL DEFAULT 'ACTIVE',
+                        revoke_reason TEXT,
+                        UNIQUE (shipment_id, interval_start_ms, interval_end_ms)
+                    );
+                    CREATE INDEX IF NOT EXISTS idx_evidence_shipment_status
+                        ON excursion_evidence(shipment_id, status);
+
+                    CREATE TABLE IF NOT EXISTS receiving_decisions (
+                        receiving_decision_id TEXT PRIMARY KEY,
+                        idempotency_key TEXT NOT NULL UNIQUE,
+                        shipment_id TEXT NOT NULL,
+                        lane_id TEXT NOT NULL,
+                        seq INTEGER NOT NULL,
+                        disposition TEXT NOT NULL,
+                        session_state TEXT NOT NULL,
+                        transition TEXT NOT NULL,
+                        as_of_ms INTEGER NOT NULL,
+                        opened_at_ms INTEGER NOT NULL,
+                        deadline_ms INTEGER NOT NULL,
+                        wait_remaining_ms INTEGER,
+                        base_decision TEXT,
+                        base_verdict_id TEXT,
+                        drift_severity TEXT NOT NULL,
+                        reasons_json TEXT NOT NULL,
+                        assessment_json TEXT NOT NULL,
+                        created_at_ms INTEGER NOT NULL,
+                        UNIQUE (shipment_id, seq)
+                    );
+                    CREATE INDEX IF NOT EXISTS idx_receiving_shipment_seq
+                        ON receiving_decisions(shipment_id, seq);
                     """
                 )
                 conn.commit()
@@ -712,6 +761,642 @@ class FleetLedgerService:
             payload=json.loads(row["payload_json"]),
             created_at_ms=int(row["created_at_ms"]),
         )
+
+    # ------------------------------------------------------------------
+    # Sticky excursion evidence ledger
+    # ------------------------------------------------------------------
+
+    def upsert_excursion_evidence(
+        self,
+        *,
+        shipment_id: str,
+        lane_id: str,
+        interval_start_ms: int,
+        interval_end_ms: int,
+        severity: str,
+        peak_temp_c: float | None,
+        trough_temp_c: float | None,
+        source_reading_ids: Sequence[str],
+        late_reading_ids: Sequence[str],
+        confirmed_via: str,
+        confirmed_at_ms: int | None = None,
+    ) -> tuple[ExcursionEvidenceRecord, bool]:
+        """Register or reconfirm a sustained-excursion interval (idempotent by bounds)."""
+        now_ms = confirmed_at_ms or int(time.time() * 1000)
+        start_ms = int(interval_start_ms)
+        end_ms = int(interval_end_ms)
+        duration_ms = max(0, end_ms - start_ms)
+        source_ids = tuple(source_reading_ids)
+        late_ids = tuple(late_reading_ids)
+        evidence_digest = hashlib.sha256(
+            f"{shipment_id}:{start_ms}:{end_ms}".encode("utf-8")
+        ).hexdigest()[:16]
+        evidence_id = f"evd-{evidence_digest}"
+
+        with self._lock:
+            conn = self._connect()
+            try:
+                existing = conn.execute(
+                    """
+                    SELECT * FROM excursion_evidence
+                    WHERE shipment_id = ? AND interval_start_ms = ? AND interval_end_ms = ?
+                    """,
+                    (shipment_id, start_ms, end_ms),
+                ).fetchone()
+                if existing is not None:
+                    # Reconfirmation from a later recompute keeps the sticky basis alive
+                    # (dense compliant supplements never delete it) and merges sources.
+                    merged_sources = tuple(
+                        dict.fromkeys(
+                            list(json.loads(existing["source_reading_ids_json"]))
+                            + list(source_ids)
+                        )
+                    )
+                    merged_late = tuple(
+                        dict.fromkeys(
+                            list(json.loads(existing["late_reading_ids_json"]))
+                            + list(late_ids)
+                        )
+                    )
+                    old_severity = str(existing["severity"])
+                    new_severity = (
+                        "HARD"
+                        if "HARD" in (old_severity, severity)
+                        else "SOFT"
+                    )
+                    old_peak = existing["peak_temp_c"]
+                    old_trough = existing["trough_temp_c"]
+                    peak = peak_temp_c if old_peak is None else max(float(old_peak), float(peak_temp_c or old_peak))
+                    trough = trough_temp_c if old_trough is None else min(float(old_trough), float(trough_temp_c or old_trough))
+                    conn.execute(
+                        """
+                        UPDATE excursion_evidence
+                        SET severity = ?, peak_temp_c = ?, trough_temp_c = ?,
+                            source_reading_ids_json = ?, late_reading_ids_json = ?,
+                            confirmed_via = ?, last_reconfirmed_at_ms = ?,
+                            status = 'ACTIVE', revoke_reason = NULL
+                        WHERE evidence_id = ?
+                        """,
+                        (
+                            new_severity,
+                            peak,
+                            trough,
+                            json.dumps(list(merged_sources), sort_keys=True),
+                            json.dumps(list(merged_late), sort_keys=True),
+                            confirmed_via,
+                            now_ms,
+                            evidence_id,
+                        ),
+                    )
+                    conn.commit()
+                    row = conn.execute(
+                        "SELECT * FROM excursion_evidence WHERE evidence_id = ?",
+                        (evidence_id,),
+                    ).fetchone()
+                    return self._row_to_evidence(row), False
+
+                conn.execute(
+                    """
+                    INSERT INTO excursion_evidence (
+                        evidence_id, shipment_id, lane_id, interval_start_ms,
+                        interval_end_ms, duration_ms, severity, peak_temp_c,
+                        trough_temp_c, source_reading_ids_json, late_reading_ids_json,
+                        confirmed_via, first_confirmed_at_ms,
+                        last_reconfirmed_at_ms, status, revoke_reason
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', NULL)
+                    """,
+                    (
+                        evidence_id,
+                        shipment_id,
+                        lane_id,
+                        start_ms,
+                        end_ms,
+                        duration_ms,
+                        severity,
+                        peak_temp_c,
+                        trough_temp_c,
+                        json.dumps(list(source_ids), sort_keys=True),
+                        json.dumps(list(late_ids), sort_keys=True),
+                        confirmed_via,
+                        now_ms,
+                        now_ms,
+                    ),
+                )
+                conn.commit()
+                row = conn.execute(
+                    "SELECT * FROM excursion_evidence WHERE evidence_id = ?",
+                    (evidence_id,),
+                ).fetchone()
+                return self._row_to_evidence(row), True
+            finally:
+                conn.close()
+
+    def _row_to_evidence(self, row: sqlite3.Row) -> ExcursionEvidenceRecord:
+        return ExcursionEvidenceRecord(
+            evidence_id=str(row["evidence_id"]),
+            shipment_id=str(row["shipment_id"]),
+            lane_id=str(row["lane_id"]),
+            interval_start_ms=int(row["interval_start_ms"]),
+            interval_end_ms=int(row["interval_end_ms"]),
+            duration_ms=int(row["duration_ms"]),
+            severity=str(row["severity"]),
+            peak_temp_c=None if row["peak_temp_c"] is None else float(row["peak_temp_c"]),
+            trough_temp_c=None if row["trough_temp_c"] is None else float(row["trough_temp_c"]),
+            source_reading_ids=tuple(json.loads(row["source_reading_ids_json"])),
+            late_reading_ids=tuple(json.loads(row["late_reading_ids_json"])),
+            confirmed_via=str(row["confirmed_via"]),
+            first_confirmed_at_ms=int(row["first_confirmed_at_ms"]),
+            last_reconfirmed_at_ms=int(row["last_reconfirmed_at_ms"]),
+            status=EvidenceStatus(str(row["status"])),
+            revoke_reason=row["revoke_reason"],
+        )
+
+    def list_excursion_evidence(
+        self,
+        shipment_id: str,
+        active_only: bool = False,
+    ) -> list[ExcursionEvidenceRecord]:
+        with self._lock:
+            conn = self._connect()
+            try:
+                sql = "SELECT * FROM excursion_evidence WHERE shipment_id = ?"
+                if active_only:
+                    sql += " AND status = 'ACTIVE'"
+                sql += " ORDER BY interval_start_ms ASC, evidence_id ASC"
+                rows = conn.execute(sql, (shipment_id,)).fetchall()
+                return [self._row_to_evidence(row) for row in rows]
+            finally:
+                conn.close()
+
+    def revoke_excursion_evidence(
+        self,
+        evidence_id: str,
+        reason: str,
+        revoked_at_ms: int | None = None,
+    ) -> ExcursionEvidenceRecord | None:
+        ts_ms = revoked_at_ms or int(time.time() * 1000)
+        with self._lock:
+            conn = self._connect()
+            try:
+                row = conn.execute(
+                    "SELECT * FROM excursion_evidence WHERE evidence_id = ?",
+                    (evidence_id,),
+                ).fetchone()
+                if row is None:
+                    return None
+                conn.execute(
+                    """
+                    UPDATE excursion_evidence
+                    SET status = 'REVOKED', revoke_reason = ?,
+                        last_reconfirmed_at_ms = ?
+                    WHERE evidence_id = ?
+                    """,
+                    (reason, ts_ms, evidence_id),
+                )
+                conn.commit()
+                updated = conn.execute(
+                    "SELECT * FROM excursion_evidence WHERE evidence_id = ?",
+                    (evidence_id,),
+                ).fetchone()
+                return self._row_to_evidence(updated)
+            finally:
+                conn.close()
+
+    # ------------------------------------------------------------------
+    # Receiving gate decisions
+    # ------------------------------------------------------------------
+
+    def record_receiving_decision(
+        self,
+        *,
+        idempotency_key: str,
+        shipment_id: str,
+        lane_id: str,
+        disposition: str,
+        session_state: str,
+        transition: str,
+        as_of_ms: int,
+        opened_at_ms: int,
+        deadline_ms: int,
+        wait_remaining_ms: int | None,
+        base_decision: str | None,
+        base_verdict_id: str | None,
+        drift_severity: str,
+        reasons: Sequence[str],
+        assessment: dict[str, Any],
+        created_at_ms: int | None = None,
+    ) -> tuple[PersistedReceivingDecision, bool]:
+        """Persist a receiving adjudication with per-shipment monotonic sequence."""
+        ts_ms = created_at_ms or int(time.time() * 1000)
+        with self._lock:
+            conn = self._connect()
+            try:
+                existing = conn.execute(
+                    "SELECT * FROM receiving_decisions WHERE idempotency_key = ?",
+                    (idempotency_key,),
+                ).fetchone()
+                if existing is not None:
+                    return self._row_to_receiving(existing), False
+
+                seq_row = conn.execute(
+                    """
+                    SELECT COALESCE(MAX(seq), 0) AS max_seq
+                    FROM receiving_decisions WHERE shipment_id = ?
+                    """,
+                    (shipment_id,),
+                ).fetchone()
+                seq = int(seq_row["max_seq"]) + 1
+                decision_digest = hashlib.sha256(
+                    f"{idempotency_key}:{shipment_id}:{seq}".encode("utf-8")
+                ).hexdigest()[:16]
+                decision_id = f"rcv-{decision_digest}"
+                conn.execute(
+                    """
+                    INSERT INTO receiving_decisions (
+                        receiving_decision_id, idempotency_key, shipment_id, lane_id, seq,
+                        disposition, session_state, transition, as_of_ms, opened_at_ms,
+                        deadline_ms, wait_remaining_ms, base_decision, base_verdict_id,
+                        drift_severity, reasons_json, assessment_json, created_at_ms
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        decision_id,
+                        idempotency_key,
+                        shipment_id,
+                        lane_id,
+                        seq,
+                        disposition,
+                        session_state,
+                        transition,
+                        int(as_of_ms),
+                        int(opened_at_ms),
+                        int(deadline_ms),
+                        wait_remaining_ms,
+                        base_decision,
+                        base_verdict_id,
+                        drift_severity,
+                        json.dumps(list(reasons), ensure_ascii=False, sort_keys=True),
+                        json.dumps(assessment, ensure_ascii=False, sort_keys=True),
+                        ts_ms,
+                    ),
+                )
+                conn.commit()
+                row = conn.execute(
+                    "SELECT * FROM receiving_decisions WHERE receiving_decision_id = ?",
+                    (decision_id,),
+                ).fetchone()
+                return self._row_to_receiving(row), True
+            finally:
+                conn.close()
+
+    def _row_to_receiving(self, row: sqlite3.Row) -> PersistedReceivingDecision:
+        return PersistedReceivingDecision(
+            receiving_decision_id=str(row["receiving_decision_id"]),
+            idempotency_key=str(row["idempotency_key"]),
+            shipment_id=str(row["shipment_id"]),
+            lane_id=str(row["lane_id"]),
+            seq=int(row["seq"]),
+            disposition=str(row["disposition"]),
+            session_state=str(row["session_state"]),
+            transition=str(row["transition"]),
+            as_of_ms=int(row["as_of_ms"]),
+            opened_at_ms=int(row["opened_at_ms"]),
+            deadline_ms=int(row["deadline_ms"]),
+            wait_remaining_ms=(
+                None if row["wait_remaining_ms"] is None else int(row["wait_remaining_ms"])
+            ),
+            base_decision=row["base_decision"],
+            base_verdict_id=row["base_verdict_id"],
+            drift_severity=str(row["drift_severity"]),
+            reasons=tuple(json.loads(row["reasons_json"])),
+            assessment=json.loads(row["assessment_json"]),
+            created_at_ms=int(row["created_at_ms"]),
+        )
+
+    def list_receiving_decisions(self, shipment_id: str) -> list[PersistedReceivingDecision]:
+        with self._lock:
+            conn = self._connect()
+            try:
+                rows = conn.execute(
+                    """
+                    SELECT * FROM receiving_decisions
+                    WHERE shipment_id = ? ORDER BY seq ASC
+                    """,
+                    (shipment_id,),
+                ).fetchall()
+                return [self._row_to_receiving(row) for row in rows]
+            finally:
+                conn.close()
+
+    def latest_receiving_decision(self, shipment_id: str) -> PersistedReceivingDecision | None:
+        decisions = self.list_receiving_decisions(shipment_id)
+        return decisions[-1] if decisions else None
+
+    def reconcile_ledger(self, manifest: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Cross-check every ledger table and (optionally) a replay manifest.
+
+        Produces counts, per-shipment reconciliation rows, a deterministic ledger
+        checksum, and a list of mismatches. ``ok`` is True only when every invariant
+        and manifest expectation holds, so the replay ledger can be audited.
+        """
+        mismatches: list[str] = []
+        with self._lock:
+            conn = self._connect()
+            try:
+                integrity = conn.execute("PRAGMA integrity_check").fetchone()
+                integrity_text = str(integrity[0]) if integrity is not None else "unknown"
+                if integrity_text != "ok":
+                    mismatches.append(f"SQLITE_INTEGRITY_CHECK_FAILED: {integrity_text}")
+
+                fk_rows = conn.execute("PRAGMA foreign_key_check").fetchall()
+                for fk in fk_rows:
+                    mismatches.append(f"FOREIGN_KEY_VIOLATION: {tuple(fk)}")
+
+                table_counts = {
+                    table: int(
+                        conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+                    )
+                    for table in (
+                        "lane_baselines",
+                        "shipment_readings",
+                        "release_verdicts",
+                        "retraction_audit",
+                        "excursion_evidence",
+                        "receiving_decisions",
+                    )
+                }
+
+                reading_rows = conn.execute(
+                    "SELECT shipment_id, reading_id, state, retracted, event_ts_ms, "
+                    "raw_value, unit FROM shipment_readings ORDER BY shipment_id, reading_id"
+                ).fetchall()
+                verdict_rows = conn.execute(
+                    "SELECT verdict_id, idempotency_key, shipment_id, decision, status, "
+                    "supersedes_verdict_id, baseline_version, baseline_revision "
+                    "FROM release_verdicts ORDER BY verdict_id"
+                ).fetchall()
+                evidence_rows = conn.execute(
+                    "SELECT evidence_id, shipment_id, status, interval_start_ms, "
+                    "interval_end_ms, duration_ms, severity FROM excursion_evidence "
+                    "ORDER BY evidence_id"
+                ).fetchall()
+                receiving_rows = conn.execute(
+                    "SELECT receiving_decision_id, idempotency_key, shipment_id, seq, "
+                    "disposition, session_state, transition, as_of_ms FROM receiving_decisions "
+                    "ORDER BY receiving_decision_id"
+                ).fetchall()
+                audit_rows = conn.execute(
+                    "SELECT audit_id, shipment_id, reading_id, reason, retracted_at_ms "
+                    "FROM retraction_audit ORDER BY audit_id"
+                ).fetchall()
+
+                checksum_parts: list[str] = []
+                checksum_parts.extend(
+                    "R|" + "|".join("" if v is None else str(v) for v in row)
+                    for row in reading_rows
+                )
+                checksum_parts.extend(
+                    "V|" + "|".join("" if v is None else str(v) for v in row)
+                    for row in verdict_rows
+                )
+                checksum_parts.extend(
+                    "E|" + "|".join("" if v is None else str(v) for v in row)
+                    for row in evidence_rows
+                )
+                checksum_parts.extend(
+                    "D|" + "|".join("" if v is None else str(v) for v in row)
+                    for row in receiving_rows
+                )
+                checksum_parts.extend(
+                    "A|" + "|".join("" if v is None else str(v) for v in row)
+                    for row in audit_rows
+                )
+                ledger_checksum = hashlib.sha256(
+                    "\n".join(checksum_parts).encode("utf-8")
+                ).hexdigest()
+
+                # ---- Internal chain / sequence invariants ----
+                verdict_ids = {str(r["verdict_id"]) for r in verdict_rows}
+                for row in verdict_rows:
+                    supersedes = row["supersedes_verdict_id"]
+                    if supersedes is not None and str(supersedes) not in verdict_ids:
+                        mismatches.append(
+                            f"VERDICT_CHAIN_BROKEN: {row['verdict_id']} supersedes "
+                            f"missing {supersedes}"
+                        )
+
+                evidence_source_ids: dict[str, set[str]] = {}
+                for row in conn.execute(
+                    "SELECT evidence_id, shipment_id, source_reading_ids_json FROM excursion_evidence"
+                ).fetchall():
+                    evidence_source_ids[str(row["evidence_id"])] = set(
+                        json.loads(row["source_reading_ids_json"])
+                    )
+                reading_key = {
+                    (str(r["shipment_id"]), str(r["reading_id"])) for r in reading_rows
+                }
+                for evidence_id, ids in evidence_source_ids.items():
+                    shipment_id = str(
+                        conn.execute(
+                            "SELECT shipment_id FROM excursion_evidence WHERE evidence_id = ?",
+                            (evidence_id,),
+                        ).fetchone()["shipment_id"]
+                    )
+                    for rid in ids:
+                        if (shipment_id, rid) not in reading_key:
+                            mismatches.append(
+                                f"EVIDENCE_SOURCE_MISSING: {evidence_id} -> {shipment_id}/{rid}"
+                            )
+
+                audit_reading_keys = {
+                    (str(r["shipment_id"]), str(r["reading_id"])) for r in audit_rows
+                }
+                for key in audit_reading_keys:
+                    if key not in reading_key:
+                        mismatches.append(
+                            f"RETRACTION_AUDIT_READING_MISSING: {key[0]}/{key[1]}"
+                        )
+
+                seq_by_shipment: dict[str, list[int]] = {}
+                for row in receiving_rows:
+                    seq_by_shipment.setdefault(str(row["shipment_id"]), []).append(
+                        int(row["seq"])
+                    )
+                for shipment_id, seqs in seq_by_shipment.items():
+                    if sorted(seqs) != list(range(1, len(seqs) + 1)):
+                        mismatches.append(
+                            f"RECEIVING_SEQ_GAP: {shipment_id} seq={sorted(seqs)}"
+                        )
+
+                active_verdict_by_shipment: dict[str, int] = {}
+                for row in verdict_rows:
+                    if str(row["status"]) == VerdictStatus.ACTIVE.value:
+                        sid = str(row["shipment_id"])
+                        active_verdict_by_shipment[sid] = (
+                            active_verdict_by_shipment.get(sid, 0) + 1
+                        )
+                for sid, count in active_verdict_by_shipment.items():
+                    if count > 1:
+                        mismatches.append(
+                            f"MULTIPLE_ACTIVE_VERDICTS: {sid} has {count} active verdicts"
+                        )
+
+                # ---- Per-shipment reconciliation rows ----
+                readings_by_shipment: dict[str, list[sqlite3.Row]] = {}
+                for row in reading_rows:
+                    readings_by_shipment.setdefault(str(row["shipment_id"]), []).append(row)
+                verdicts_by_shipment: dict[str, list[sqlite3.Row]] = {}
+                for row in verdict_rows:
+                    verdicts_by_shipment.setdefault(str(row["shipment_id"]), []).append(row)
+                receiving_by_shipment: dict[str, list[sqlite3.Row]] = {}
+                for row in receiving_rows:
+                    receiving_by_shipment.setdefault(str(row["shipment_id"]), []).append(row)
+                evidence_by_shipment: dict[str, int] = {}
+                for row in evidence_rows:
+                    sid = str(row["shipment_id"])
+                    if str(row["status"]) == EvidenceStatus.ACTIVE.value:
+                        evidence_by_shipment[sid] = evidence_by_shipment.get(sid, 0) + 1
+
+                shipment_rows: list[dict[str, Any]] = []
+                for sid in sorted(readings_by_shipment.keys() | verdicts_by_shipment.keys()):
+                    s_readings = readings_by_shipment.get(sid, [])
+                    s_verdicts = verdicts_by_shipment.get(sid, [])
+                    s_receiving = receiving_by_shipment.get(sid, [])
+                    retracted_count = sum(1 for r in s_readings if int(r["retracted"]) == 1)
+                    shipment_rows.append(
+                        {
+                            "shipment_id": sid,
+                            "reading_count": len(s_readings),
+                            "active_reading_count": len(s_readings) - retracted_count,
+                            "retracted_reading_count": retracted_count,
+                            "verdict_count": len(s_verdicts),
+                            "active_verdict_count": active_verdict_by_shipment.get(sid, 0),
+                            "receiving_decision_count": len(s_receiving),
+                            "active_evidence_count": evidence_by_shipment.get(sid, 0),
+                            "latest_receiving_disposition": (
+                                str(sorted(s_receiving, key=lambda r: int(r["seq"]))[-1]["disposition"])
+                                if s_receiving
+                                else None
+                            ),
+                        }
+                    )
+
+                manifest_report: dict[str, Any] | None = None
+                if manifest is not None:
+                    manifest_checksum = hashlib.sha256(
+                        json.dumps(
+                            manifest, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+                        ).encode("utf-8")
+                    ).hexdigest()
+                    expected_by_shipment: dict[str, dict[str, Any]] = {}
+                    for case in manifest.get("cases", []):
+                        sid = str(case["shipment_id"])
+                        expected_ids: list[str] = []
+                        retract_ids: list[str] = []
+                        receive_checkpoints: list[dict[str, Any]] = []
+                        for step in case.get("steps", []):
+                            op = str(step.get("op", "ingest"))
+                            if op == "ingest":
+                                for item in step.get("readings", []):
+                                    expected_ids.append(str(item["reading_id"]))
+                            elif op == "retract":
+                                retract_ids.append(str(step["reading_id"]))
+                            elif op == "receive":
+                                receive_checkpoints.append(step)
+                        expected_by_shipment[sid] = {
+                            "case_id": str(case.get("case_id", sid)),
+                            "expected_reading_ids": expected_ids,
+                            "expected_retracted_ids": retract_ids,
+                            "receive_checkpoint_count": len(receive_checkpoints),
+                            "receive_checkpoints": receive_checkpoints,
+                        }
+
+                    for sid, exp in expected_by_shipment.items():
+                        ledger_ids = {
+                            str(r["reading_id"]) for r in readings_by_shipment.get(sid, [])
+                        }
+                        expected_set = set(exp["expected_reading_ids"])
+                        missing_in_ledger = sorted(expected_set - ledger_ids)
+                        extra_in_ledger = sorted(ledger_ids - expected_set)
+                        if missing_in_ledger:
+                            mismatches.append(
+                                f"MANIFEST_READINGS_MISSING: {sid} -> {missing_in_ledger[:10]}"
+                            )
+                        if extra_in_ledger:
+                            mismatches.append(
+                                f"MANIFEST_READINGS_EXTRA: {sid} -> {extra_in_ledger[:10]}"
+                            )
+                        for rid in exp["expected_retracted_ids"]:
+                            match = next(
+                                (
+                                    r
+                                    for r in readings_by_shipment.get(sid, [])
+                                    if str(r["reading_id"]) == rid
+                                ),
+                                None,
+                            )
+                            if match is None:
+                                mismatches.append(
+                                    f"MANIFEST_RETRACT_READING_MISSING: {sid}/{rid}"
+                                )
+                            elif int(match["retracted"]) != 1:
+                                mismatches.append(
+                                    f"MANIFEST_RETRACT_NOT_APPLIED: {sid}/{rid}"
+                                )
+                        ledger_receiving = receiving_by_shipment.get(sid, [])
+                        if len(ledger_receiving) < exp["receive_checkpoint_count"]:
+                            mismatches.append(
+                                f"MANIFEST_RECEIVE_CHECKPOINTS_MISSING: {sid} "
+                                f"expected>={exp['receive_checkpoint_count']}, "
+                                f"ledger={len(ledger_receiving)}"
+                            )
+                        for cp in exp["receive_checkpoints"]:
+                            want_disposition = cp.get("expect", {}).get("disposition")
+                            cp_as_of_raw = cp.get("as_of_ms", cp.get("as_of"))
+                            try:
+                                if isinstance(cp_as_of_raw, str):
+                                    from coldchain_drift_guard.probe_intake.service import (
+                                        normalize_utc_ms,
+                                    )
+
+                                    cp_as_of = normalize_utc_ms(cp_as_of_raw)
+                                elif cp_as_of_raw is not None:
+                                    cp_as_of = int(cp_as_of_raw)
+                                else:
+                                    cp_as_of = None
+                            except Exception:  # noqa: BLE001 - manifest validation detail
+                                cp_as_of = None
+                            if want_disposition is not None and cp_as_of is not None:
+                                hit = any(
+                                    int(r["as_of_ms"]) == int(cp_as_of)
+                                    and str(r["disposition"]) == str(want_disposition)
+                                    for r in ledger_receiving
+                                )
+                                if not hit:
+                                    mismatches.append(
+                                        f"MANIFEST_CHECKPOINT_DISPOSITION_MISMATCH: {sid} "
+                                        f"as_of={cp_as_of} want={want_disposition}"
+                                    )
+
+                    manifest_report = {
+                        "manifest_id": manifest.get("manifest_id"),
+                        "manifest_checksum": manifest_checksum,
+                        "case_count": len(manifest.get("cases", [])),
+                        "expected_shipments": sorted(expected_by_shipment.keys()),
+                    }
+
+                return {
+                    "ok": not mismatches,
+                    "integrity_check": integrity_text,
+                    "foreign_key_violations": [tuple(fk) for fk in fk_rows],
+                    "table_counts": table_counts,
+                    "ledger_checksum": ledger_checksum,
+                    "manifest": manifest_report,
+                    "shipments": shipment_rows,
+                    "mismatches": mismatches,
+                }
+            finally:
+                conn.close()
 
 
 class BenchmarkHarness:

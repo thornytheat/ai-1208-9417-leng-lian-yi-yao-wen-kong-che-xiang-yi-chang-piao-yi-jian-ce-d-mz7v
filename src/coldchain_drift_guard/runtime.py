@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+from dataclasses import dataclass
 from pathlib import Path
 import random
 import tempfile
@@ -30,6 +31,11 @@ from coldchain_drift_guard.probe_intake import (
     RawProbePayload,
     ReadingState,
 )
+from coldchain_drift_guard.receiving_gate import (
+    ReplayEngine,
+    ReceivingGateService,
+    ReceivingPolicyConfig,
+)
 from coldchain_drift_guard.release_policy import PolicyConfig, ReleaseDecision, ReleasePolicyService
 from coldchain_drift_guard.stream_stats import StreamStatsService, compute_moments, merge_moments
 from coldchain_drift_guard.thermal_drift import DriftConfig, ThermalDriftService
@@ -38,6 +44,28 @@ from coldchain_drift_guard.unit_harmonizer import (
     DEFAULT_ZONE_PROFILES,
     UnitHarmonizerService,
 )
+
+
+@dataclass
+class TripEvaluation:
+    """Result of one full version-aligned trip evaluation over active ledger readings."""
+
+    shipment_id: str
+    lane_id: str
+    zone_profile: str
+    baseline: LaneBaseline
+    active_readings: list[Any]
+    all_readings: list[Any]
+    retraction_audits: list[Any]
+    missing_count: int
+    fault_count: int
+    harmonized_batch: Any
+    harmonized_readings: list[Any]
+    moments: Any
+    shrinkage: Any
+    calibration: Any
+    drift_report: Any
+    verdict: Any
 
 
 def _repo_root() -> Path:
@@ -86,6 +114,7 @@ class ColdChainRuntime:
         shrink_cfg = cfg.get("shrinkage", {})
         drift_cfg = cfg.get("drift", {})
         policy_cfg = cfg.get("policy", {})
+        receiving_cfg = cfg.get("receiving", {})
         zones_cfg = cfg.get("zones", {})
 
         zones: dict[str, ChamberZoneProfile] = dict(DEFAULT_ZONE_PROFILES)
@@ -138,6 +167,29 @@ class ColdChainRuntime:
             )
         )
         self.ledger = FleetLedgerService(data_dir=data_dir)
+        self.receiving_gate = ReceivingGateService(
+            ReceivingPolicyConfig(
+                expected_cadence_ms=int(
+                    receiving_cfg.get("expected_cadence_ms", 300_000)
+                ),
+                gap_factor=float(receiving_cfg.get("gap_factor", 2.0)),
+                min_coverage_ratio=float(
+                    receiving_cfg.get("min_coverage_ratio", 0.90)
+                ),
+                long_excursion_min_duration_ms=int(
+                    receiving_cfg.get("long_excursion_min_duration_ms", 1_800_000)
+                ),
+                receiving_wait_max_ms=int(
+                    receiving_cfg.get("receiving_wait_max_ms", 600_000)
+                ),
+                replay_time_budget_multiplier=float(
+                    receiving_cfg.get("replay_time_budget_multiplier", 2.0)
+                ),
+                replay_memory_budget_multiplier=float(
+                    receiving_cfg.get("replay_memory_budget_multiplier", 2.0)
+                ),
+            )
+        )
         self.bench_harness = BenchmarkHarness()
         self.fuzz_harness = InvariantFuzzHarness()
 
@@ -194,14 +246,13 @@ class ColdChainRuntime:
             "invalidated_verdict_ids": list(invalidated_ids),
         }
 
-    def evaluate_shipment(
+    def _compute_trip_evaluation(
         self,
         shipment_id: str,
         lane_id: str,
         zone_profile: str = "VACCINE_2_8C",
-        supersedes_verdict_id: str | None = None,
-    ) -> dict[str, Any]:
-        """Run full version-aligned evaluation over active persisted shipment readings."""
+    ) -> TripEvaluation:
+        """Run the full version-aligned trip evaluation over active persisted readings."""
         baseline = self.ensure_baseline(lane_id, zone_profile)
         active_readings = self.ledger.list_readings(shipment_id, include_retracted=False)
         all_readings = self.ledger.list_readings(shipment_id, include_retracted=True)
@@ -249,32 +300,344 @@ class ColdChainRuntime:
             retraction_count=len(retraction_audits),
         )
 
-        verdict_payload = {
-            "verdict": verdict.to_dict(),
-            "moments": moments.to_snapshot(shipment_id).to_dict(),
-            "shrinkage": shrinkage.to_dict(),
-            "calibration": calibration.to_dict(),
-            "drift": drift_report.to_dict(),
-            "unit_anomalies": [a.to_dict() for a in harmonized_batch.anomalies],
-            "active_reading_count": len(active_readings),
-            "total_reading_count": len(all_readings),
-        }
-        persisted, created_new = self.ledger.record_verdict(
-            idempotency_key=verdict.idempotency_key,
+        return TripEvaluation(
             shipment_id=shipment_id,
             lane_id=lane_id,
-            baseline_version=baseline.version,
-            baseline_revision=baseline.revision,
-            decision=verdict.decision.value,
+            zone_profile=zone_profile,
+            baseline=baseline,
+            active_readings=active_readings,
+            all_readings=all_readings,
+            retraction_audits=retraction_audits,
+            missing_count=missing_count,
+            fault_count=fault_count,
+            harmonized_batch=harmonized_batch,
+            harmonized_readings=list(harmonized_readings),
+            moments=moments,
+            shrinkage=shrinkage,
+            calibration=calibration,
+            drift_report=drift_report,
+            verdict=verdict,
+        )
+
+    def _verdict_payload(self, ev: TripEvaluation) -> dict[str, Any]:
+        return {
+            "verdict": ev.verdict.to_dict(),
+            "moments": ev.moments.to_snapshot(ev.shipment_id).to_dict(),
+            "shrinkage": ev.shrinkage.to_dict(),
+            "calibration": ev.calibration.to_dict(),
+            "drift": ev.drift_report.to_dict(),
+            "unit_anomalies": [a.to_dict() for a in ev.harmonized_batch.anomalies],
+            "active_reading_count": len(ev.active_readings),
+            "total_reading_count": len(ev.all_readings),
+        }
+
+    def _persist_trip_verdict(
+        self,
+        ev: TripEvaluation,
+        supersedes_verdict_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Persist the trip verdict for a computed evaluation and return the API shape."""
+        verdict_payload = self._verdict_payload(ev)
+        persisted, created_new = self.ledger.record_verdict(
+            idempotency_key=ev.verdict.idempotency_key,
+            shipment_id=ev.shipment_id,
+            lane_id=ev.lane_id,
+            baseline_version=ev.baseline.version,
+            baseline_revision=ev.baseline.revision,
+            decision=ev.verdict.decision.value,
             payload=verdict_payload,
             supersedes_verdict_id=supersedes_verdict_id,
         )
         return {
-            "shipment_id": shipment_id,
-            "lane_id": lane_id,
+            "shipment_id": ev.shipment_id,
+            "lane_id": ev.lane_id,
             "created_new_verdict": created_new,
             "persisted_verdict": persisted.to_dict(),
-            "baseline": baseline.to_dict(),
+            "baseline": ev.baseline.to_dict(),
+        }
+
+    def evaluate_shipment(
+        self,
+        shipment_id: str,
+        lane_id: str,
+        zone_profile: str = "VACCINE_2_8C",
+        supersedes_verdict_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Run full version-aligned evaluation over active persisted shipment readings."""
+        ev = self._compute_trip_evaluation(shipment_id, lane_id, zone_profile)
+        return self._persist_trip_verdict(ev, supersedes_verdict_id)
+
+    def adjudicate_receiving(
+        self,
+        shipment_id: str,
+        lane_id: str | None = None,
+        zone_profile: str = "VACCINE_2_8C",
+        *,
+        as_of_ms: int | None = None,
+        opened_at_ms: int | None = None,
+        deadline_ms: int | None = None,
+        wait_max_ms: int | None = None,
+        trip_start_ms: int | None = None,
+        trip_end_ms: int | None = None,
+        cadence_ms: int | None = None,
+        min_coverage_ratio: float | None = None,
+        long_excursion_min_duration_ms: int | None = None,
+        persist: bool = True,
+        evaluation: TripEvaluation | None = None,
+        base_verdict_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Issue the goods-receipt sign-off verdict on top of the trip evaluation.
+
+        The gate reuses the version-aligned trip evaluation, accounts for timeline
+        coverage, registers sticky long-excursion evidence, and runs the bounded
+        wait -> HOLD / SIGN_OFF state machine. Returns the assessment dict (with
+        ``created_new_decision`` / ``receiving_decision_id`` when persisted).
+        """
+        gate = self.receiving_gate.with_overrides(
+            expected_cadence_ms=cadence_ms,
+            min_coverage_ratio=min_coverage_ratio,
+            long_excursion_min_duration_ms=long_excursion_min_duration_ms,
+            receiving_wait_max_ms=wait_max_ms,
+        )
+
+        if evaluation is not None:
+            ev = evaluation
+        else:
+            if lane_id is None:
+                rows = self.ledger.list_readings(shipment_id, include_retracted=True)
+                if not rows:
+                    raise LedgerError(
+                        LedgerErrorCode.READING_NOT_FOUND,
+                        f"No readings recorded for shipment {shipment_id}",
+                    )
+                lane_id = rows[0].lane_id
+                zone_profile = rows[0].zone_profile
+            ev = self._compute_trip_evaluation(shipment_id, lane_id, zone_profile)
+        lane_id = ev.lane_id
+
+        active_ts = [int(r.event_ts_ms) for r in ev.active_readings]
+        window_start = (
+            int(trip_start_ms)
+            if trip_start_ms is not None
+            else (min(active_ts) if active_ts else 0)
+        )
+        window_end = (
+            int(trip_end_ms)
+            if trip_end_ms is not None
+            else (max(active_ts) if active_ts else window_start)
+        )
+        opened = opened_at_ms if opened_at_ms is not None else window_end
+        wait_max = (
+            int(wait_max_ms)
+            if wait_max_ms is not None
+            else gate.config.receiving_wait_max_ms
+        )
+        deadline = int(deadline_ms) if deadline_ms is not None else int(opened) + wait_max
+        # Default adjudication moment is the exhausted bounded-wait deadline: an
+        # unresolved gap then yields HOLD rather than an indefinite wait.
+        as_of = int(as_of_ms) if as_of_ms is not None else deadline
+
+        coverage = gate.build_coverage(
+            ev.active_readings,
+            window_start,
+            window_end,
+            cadence_ms=cadence_ms,
+        )
+        late_ids = {r.reading_id for r in ev.active_readings if r.is_late}
+        intervals = gate.detect_excursion_intervals(
+            ev.harmonized_readings,
+            late_reading_ids=late_ids,
+            cadence_ms=cadence_ms,
+        )
+
+        # Sticky evidence register: long confirmed intervals survive later dense
+        # compliant supplements. Re-confirm on every recompute.
+        for interval in intervals:
+            if interval.qualifies_sticky:
+                self.ledger.upsert_excursion_evidence(
+                    shipment_id=shipment_id,
+                    lane_id=lane_id,
+                    interval_start_ms=interval.start_ms,
+                    interval_end_ms=interval.end_ms,
+                    severity=interval.severity,
+                    peak_temp_c=interval.peak_temp_c,
+                    trough_temp_c=interval.trough_temp_c,
+                    source_reading_ids=interval.reading_ids,
+                    late_reading_ids=interval.late_reading_ids,
+                    confirmed_via=interval.confirmed_via,
+                )
+
+        # Retraction reconciliation: evidence whose every source reading has been
+        # withdrawn is revoked. Retracting a neighboring misread never fabricates
+        # coverage -- the gap remains visible in the coverage report.
+        current_active_ids = {r.reading_id for r in ev.active_readings}
+        for record in self.ledger.list_excursion_evidence(shipment_id, active_only=False):
+            if record.status.value == "ACTIVE" and record.source_reading_ids:
+                if all(rid not in current_active_ids for rid in record.source_reading_ids):
+                    self.ledger.revoke_excursion_evidence(
+                        record.evidence_id,
+                        reason="all_substantiating_readings_retracted",
+                    )
+        sticky_evidence = self.ledger.list_excursion_evidence(
+            shipment_id, active_only=True
+        )
+
+        if base_verdict_id is None:
+            active_verdict = self.ledger.get_active_verdict(shipment_id)
+            base_verdict_id = active_verdict.verdict_id if active_verdict is not None else None
+
+        previous = self.ledger.latest_receiving_decision(shipment_id)
+        oscillation = {
+            "oscillation_detected": ev.drift_report.oscillation_detected,
+            "oscillation_reversals": ev.drift_report.oscillation_reversals,
+            "oscillation_cycles": ev.drift_report.oscillation_cycles,
+            "bound_hug_count": ev.drift_report.bound_hug_count,
+            "oscillation_amplitude_c": ev.drift_report.oscillation_amplitude_c,
+        }
+
+        assessment = gate.decide(
+            shipment_id=shipment_id,
+            lane_id=lane_id,
+            as_of_ms=as_of,
+            opened_at_ms=int(opened),
+            deadline_ms=deadline,
+            base_decision=ev.verdict.decision.value,
+            base_reasons=ev.verdict.reasons,
+            drift_severity=ev.drift_report.severity.value,
+            oscillation=oscillation,
+            coverage=coverage,
+            intervals=intervals,
+            sticky_evidence=sticky_evidence,
+            active_reading_ids=[r.reading_id for r in ev.active_readings],
+            base_verdict_id=base_verdict_id,
+            previous_disposition=previous.disposition if previous is not None else None,
+        )
+
+        result = assessment.to_dict()
+        if persist:
+            persisted_decision, created_new = self.ledger.record_receiving_decision(
+                idempotency_key=assessment.idempotency_key,
+                shipment_id=shipment_id,
+                lane_id=lane_id,
+                disposition=assessment.disposition.value,
+                session_state=assessment.session_state.value,
+                transition=assessment.transition,
+                as_of_ms=assessment.as_of_ms,
+                opened_at_ms=assessment.opened_at_ms,
+                deadline_ms=assessment.deadline_ms,
+                wait_remaining_ms=assessment.wait_remaining_ms,
+                base_decision=assessment.base_decision,
+                base_verdict_id=base_verdict_id,
+                drift_severity=assessment.drift_severity,
+                reasons=assessment.reasons,
+                assessment=result,
+            )
+            result["created_new_decision"] = created_new
+            result["receiving_decision_id"] = persisted_decision.receiving_decision_id
+            result["seq"] = persisted_decision.seq
+        return result
+
+    def reconcile_ledger(self, manifest: Mapping[str, Any] | dict[str, Any] | None = None) -> dict[str, Any]:
+        """Reconcile all ledger tables against an optional replay manifest."""
+        return self.ledger.reconcile_ledger(dict(manifest) if manifest is not None else None)
+
+    # Descriptive aliases for the goods-receipt adjudication entry point.
+    def receive_shipment(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        """Alias for :meth:`adjudicate_receiving`."""
+        return self.adjudicate_receiving(*args, **kwargs)
+
+    def evaluate_receiving(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        """Alias for :meth:`adjudicate_receiving`."""
+        return self.adjudicate_receiving(*args, **kwargs)
+
+    def replay_workload(self, manifest: Mapping[str, Any], mode: str = "sequential", workers: int = 4) -> dict[str, Any]:
+        """Alias for :meth:`run_replay`."""
+        return self.run_replay(manifest, mode=mode, workers=workers)
+
+    def run_fault_replay(self, manifest: Mapping[str, Any], workers: int = 4) -> dict[str, Any]:
+        """Concurrent fault/scenario replay with reconciliation."""
+        return self.run_replay(manifest, mode="concurrent", workers=workers)
+
+    def run_replay(
+        self,
+        manifest: Mapping[str, Any],
+        mode: str = "sequential",
+        workers: int = 4,
+    ) -> dict[str, Any]:
+        """Execute a replay manifest and reconcile the resulting ledger."""
+        engine = ReplayEngine(self)
+        report = engine.run_manifest(dict(manifest), mode=mode, workers=workers)
+        reconciliation = self.reconcile_ledger(manifest)
+        ok = report.all_checks_passed and bool(reconciliation.get("ok"))
+        return {
+            "status": "ok" if ok else "failed",
+            "mode": report.mode,
+            "workers": report.workers,
+            "report": report.to_dict(),
+            "reconciliation": reconciliation,
+        }
+
+    def run_replay_compare(
+        self,
+        manifest: Mapping[str, Any],
+        workers: int = 4,
+        time_budget_multiplier: float | None = None,
+        memory_budget_multiplier: float | None = None,
+    ) -> dict[str, Any]:
+        """Run sequential (original) and concurrent replay in isolated ledgers.
+
+        Returns measured wall time / tracemalloc peak memory ratios and explicit
+        2x budget verdicts, satisfying the concurrent-replay performance guard.
+        """
+        cfg = self.receiving_gate.config
+        time_limit = float(
+            time_budget_multiplier or cfg.replay_time_budget_multiplier
+        )
+        memory_limit = float(
+            memory_budget_multiplier or cfg.replay_memory_budget_multiplier
+        )
+
+        with tempfile.TemporaryDirectory(prefix="coldchain_replay_seq_") as seq_dir:
+            seq_runtime = ColdChainRuntime(data_dir=seq_dir)
+            sequential = seq_runtime.run_replay(manifest, mode="sequential")
+        with tempfile.TemporaryDirectory(prefix="coldchain_replay_con_") as con_dir:
+            con_runtime = ColdChainRuntime(data_dir=con_dir)
+            concurrent = con_runtime.run_replay(
+                manifest, mode="concurrent", workers=workers
+            )
+
+        seq_metrics = sequential["report"]
+        con_metrics = concurrent["report"]
+        time_ratio = con_metrics["elapsed_ms"] / max(seq_metrics["elapsed_ms"], 1e-9)
+        memory_ratio = con_metrics["peak_memory_bytes"] / max(
+            seq_metrics["peak_memory_bytes"], 1
+        )
+        time_ok = time_ratio <= time_limit
+        memory_ok = memory_ratio <= memory_limit
+        budget_ok = time_ok and memory_ok
+        all_passed = (
+            sequential["status"] == "ok"
+            and concurrent["status"] == "ok"
+            and budget_ok
+        )
+        return {
+            "status": "ok" if all_passed else "failed",
+            "workers": workers,
+            "budget_multiplier": {
+                "time": time_limit,
+                "memory": memory_limit,
+            },
+            "sequential": sequential,
+            "concurrent": concurrent,
+            "ratios": {
+                "elapsed_time": round(time_ratio, 4),
+                "peak_memory": round(memory_ratio, 4),
+            },
+            "budget": {
+                "time_within_limit": time_ok,
+                "memory_within_limit": memory_ok,
+                "ok": budget_ok,
+            },
         }
 
     def ingest_shipment_readings(
@@ -302,11 +665,20 @@ class ColdChainRuntime:
         ]
         batch_result = self.intake.ingest_batch(payloads)
         inserted_rows = self.ledger.save_readings(batch_result.accepted)
-        eval_result = self.evaluate_shipment(
+        evaluation = self._compute_trip_evaluation(
             shipment_id=shipment_id,
             lane_id=lane_id,
             zone_profile=zone_profile,
         )
+        eval_result = self._persist_trip_verdict(evaluation)
+        receiving = self.adjudicate_receiving(
+            shipment_id=shipment_id,
+            lane_id=lane_id,
+            zone_profile=zone_profile,
+            evaluation=evaluation,
+            base_verdict_id=eval_result["persisted_verdict"]["verdict_id"],
+        )
+        eval_result["receiving"] = receiving
         eval_result["intake_summary"] = {
             "accepted": len(batch_result.accepted),
             "persisted_new": inserted_rows,
@@ -340,20 +712,32 @@ class ColdChainRuntime:
         self.intake.retract_reading(shipment_id, reading_id, reason)
         audit = self.ledger.retract_reading(shipment_id, reading_id, reason)
         prev_id = audit.invalidated_verdict_ids[-1] if audit.invalidated_verdict_ids else None
-        recomputed = self.evaluate_shipment(
+        evaluation = self._compute_trip_evaluation(
             shipment_id=shipment_id,
             lane_id=lane_id,
             zone_profile=zone_profile,
+        )
+        recomputed = self._persist_trip_verdict(
+            evaluation,
             supersedes_verdict_id=prev_id,
         )
+        receiving = self.adjudicate_receiving(
+            shipment_id=shipment_id,
+            lane_id=lane_id,
+            zone_profile=zone_profile,
+            evaluation=evaluation,
+            base_verdict_id=recomputed["persisted_verdict"]["verdict_id"],
+        )
+        recomputed["receiving"] = receiving
         recomputed["retraction_audit"] = audit.to_dict()
         return recomputed
 
     def get_shipment_verdict(self, shipment_id: str) -> dict[str, Any]:
-        """Fetch active verdict, verdict history, and retraction audits for a shipment."""
+        """Fetch active verdict, verdict history, retraction audits, and receiving ledger."""
         active: PersistedVerdict | None = self.ledger.get_active_verdict(shipment_id)
         history = self.ledger.list_verdicts(shipment_id)
         audits = self.ledger.list_retraction_audits(shipment_id)
+        receiving_decisions = self.ledger.list_receiving_decisions(shipment_id)
         baseline = None
         if active is not None:
             baseline = self.ledger.get_active_baseline(active.lane_id)
@@ -375,6 +759,11 @@ class ColdChainRuntime:
                 for v in history
             ],
             "retraction_audits": [a.to_dict() for a in audits],
+            "receiving_decisions": [d.to_dict() for d in receiving_decisions],
+            "excursion_evidence": [
+                e.to_dict()
+                for e in self.ledger.list_excursion_evidence(shipment_id)
+            ],
             "active_baseline": None if baseline is None else baseline.to_dict(),
         }
 

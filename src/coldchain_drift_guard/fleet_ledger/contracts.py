@@ -33,6 +33,22 @@ class VerdictStatus(str, Enum):
     INVALIDATED = "INVALIDATED"
 
 
+class EvidenceStatus(str, Enum):
+    """Lifecycle status of a sticky confirmed excursion evidence record."""
+
+    ACTIVE = "ACTIVE"
+    REVOKED = "REVOKED"
+
+
+class ReceivingDecisionKind(str, Enum):
+    """Receiving-gate disposition persisted in the audit ledger."""
+
+    SIGN_OFF = "SIGN_OFF"
+    HOLD_OBSERVATION = "HOLD_OBSERVATION"
+    RECALL_INSPECT = "RECALL_INSPECT"
+    WAITING_SUPPLEMENT = "WAITING_SUPPLEMENT"
+
+
 @dataclass(frozen=True)
 class LaneBaseline:
     """Versioned thermal baseline for a pharmaceutical cold-chain transport lane."""
@@ -146,6 +162,100 @@ class PersistedVerdict:
             "status": self.status.value,
             "supersedes_verdict_id": self.supersedes_verdict_id,
             "payload": self.payload,
+            "created_at_ms": self.created_at_ms,
+        }
+
+
+@dataclass(frozen=True)
+class ExcursionEvidenceRecord:
+    """Sticky, ledger-backed confirmation of a sustained out-of-zone interval.
+
+    Once late records substantiate a long excursion, later dense compliant
+    supplements recompute aggregate statistics but must not erase this basis for
+    observation. The record is only revoked when every substantiating reading is
+    retracted (or by an explicit quality review).
+    """
+
+    evidence_id: str
+    shipment_id: str
+    lane_id: str
+    interval_start_ms: int
+    interval_end_ms: int
+    duration_ms: int
+    severity: str
+    peak_temp_c: float | None
+    trough_temp_c: float | None
+    source_reading_ids: tuple[str, ...]
+    late_reading_ids: tuple[str, ...]
+    confirmed_via: str
+    first_confirmed_at_ms: int
+    last_reconfirmed_at_ms: int
+    status: EvidenceStatus = EvidenceStatus.ACTIVE
+    revoke_reason: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "evidence_id": self.evidence_id,
+            "shipment_id": self.shipment_id,
+            "lane_id": self.lane_id,
+            "interval_start_ms": self.interval_start_ms,
+            "interval_end_ms": self.interval_end_ms,
+            "duration_ms": self.duration_ms,
+            "severity": self.severity,
+            "peak_temp_c": self.peak_temp_c,
+            "trough_temp_c": self.trough_temp_c,
+            "source_reading_ids": list(self.source_reading_ids),
+            "late_reading_ids": list(self.late_reading_ids),
+            "confirmed_via": self.confirmed_via,
+            "first_confirmed_at_ms": self.first_confirmed_at_ms,
+            "last_reconfirmed_at_ms": self.last_reconfirmed_at_ms,
+            "status": self.status.value,
+            "revoke_reason": self.revoke_reason,
+        }
+
+
+@dataclass(frozen=True)
+class PersistedReceivingDecision:
+    """One auditable receiving-gate adjudication (sign-off / hold / recall / wait)."""
+
+    receiving_decision_id: str
+    idempotency_key: str
+    shipment_id: str
+    lane_id: str
+    seq: int
+    disposition: str
+    session_state: str
+    transition: str
+    as_of_ms: int
+    opened_at_ms: int
+    deadline_ms: int
+    wait_remaining_ms: int | None
+    base_decision: str | None
+    base_verdict_id: str | None
+    drift_severity: str
+    reasons: tuple[str, ...]
+    assessment: dict[str, Any]
+    created_at_ms: int
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "receiving_decision_id": self.receiving_decision_id,
+            "idempotency_key": self.idempotency_key,
+            "shipment_id": self.shipment_id,
+            "lane_id": self.lane_id,
+            "seq": self.seq,
+            "disposition": self.disposition,
+            "session_state": self.session_state,
+            "transition": self.transition,
+            "as_of_ms": self.as_of_ms,
+            "opened_at_ms": self.opened_at_ms,
+            "deadline_ms": self.deadline_ms,
+            "wait_remaining_ms": self.wait_remaining_ms,
+            "base_decision": self.base_decision,
+            "base_verdict_id": self.base_verdict_id,
+            "drift_severity": self.drift_severity,
+            "reasons": list(self.reasons),
+            "assessment": self.assessment,
             "created_at_ms": self.created_at_ms,
         }
 

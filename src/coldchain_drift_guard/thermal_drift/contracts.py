@@ -45,6 +45,13 @@ class DriftConfig:
     cusum_k: float = 0.35
     cusum_h: float = 4.5
     min_window_samples_for_psi: int = 4
+    # Compressor cycling / bound-hug oscillation recognition ("冷机反复启停，
+    # 箱温贴着上下限来回摆动"). Works on zone-normalized deviation where +/-1
+    # is exactly the configured low/high band edge.
+    oscillation_min_reversals: int = 4
+    oscillation_min_bound_hugs: int = 4
+    oscillation_hug_norm: float = 0.70
+    oscillation_min_swing_norm: float = 0.90
 
     def __post_init__(self) -> None:
         if self.window_size <= 0:
@@ -55,6 +62,21 @@ class DriftConfig:
             raise DriftError(
                 DriftErrorCode.INVALID_CONFIG,
                 "cusum_k must be >= 0 and cusum_h must be > 0",
+            )
+        if self.oscillation_min_reversals < 2 or self.oscillation_min_bound_hugs < 1:
+            raise DriftError(
+                DriftErrorCode.INVALID_CONFIG,
+                "oscillation thresholds require at least 2 reversals and 1 hug",
+            )
+        if not (0.0 < self.oscillation_hug_norm <= 1.5):
+            raise DriftError(
+                DriftErrorCode.INVALID_CONFIG,
+                "oscillation_hug_norm must be in (0, 1.5]",
+            )
+        if self.oscillation_min_swing_norm <= 0.0:
+            raise DriftError(
+                DriftErrorCode.INVALID_CONFIG,
+                "oscillation_min_swing_norm must be > 0",
             )
 
 
@@ -78,6 +100,11 @@ class ThermalDriftReport:
     severity: DriftSeverity
     drift_detected: bool
     causal_verified: bool
+    oscillation_detected: bool = False
+    oscillation_reversals: int = 0
+    oscillation_cycles: int = 0
+    bound_hug_count: int = 0
+    oscillation_amplitude_c: float = 0.0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -97,4 +124,9 @@ class ThermalDriftReport:
             "severity": self.severity.value,
             "drift_detected": self.drift_detected,
             "causal_verified": self.causal_verified,
+            "oscillation_detected": self.oscillation_detected,
+            "oscillation_reversals": self.oscillation_reversals,
+            "oscillation_cycles": self.oscillation_cycles,
+            "bound_hug_count": self.bound_hug_count,
+            "oscillation_amplitude_c": round(self.oscillation_amplitude_c, 6),
         }

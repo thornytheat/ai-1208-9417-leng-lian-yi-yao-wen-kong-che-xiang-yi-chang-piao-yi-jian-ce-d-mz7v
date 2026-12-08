@@ -54,5 +54,14 @@
     "recall_prob_threshold": 0.78,
     "quarantine_rate_threshold": 0.12,
     "recall_rate_threshold": 0.30
+  },
+  "receiving": {
+    "expected_cadence_ms": 300000,
+    "gap_factor": 2.0,
+    "min_coverage_ratio": 0.9,
+    "long_excursion_min_duration_ms": 1800000,
+    "receiving_wait_max_ms": 600000,
+    "replay_time_budget_multiplier": 2.0,
+    "replay_memory_budget_multiplier": 2.0
   }
 }

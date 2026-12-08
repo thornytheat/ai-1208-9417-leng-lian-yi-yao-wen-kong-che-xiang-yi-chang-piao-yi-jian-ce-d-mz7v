@@ -37,6 +37,17 @@ def build_verdict_idempotency_key(
     return f"idem-{digest}"
 
 
+def _oscillation_tag(drift: ThermalDriftReport) -> str:
+    """Append the compressor-cycling signature to a drift reason when present."""
+    if not drift.oscillation_detected:
+        return ""
+    return (
+        f" OSCILLATION_CYCLING: reversals={drift.oscillation_reversals}, "
+        f"cycles={drift.oscillation_cycles}, bound_hugs={drift.bound_hug_count}, "
+        f"amplitude_c={drift.oscillation_amplitude_c:.2f}"
+    )
+
+
 class ReleasePolicyService:
     """Evaluates shipment safety and enforces baseline version alignment across modules."""
 
@@ -180,11 +191,24 @@ class ReleasePolicyService:
                 decision = ReleaseDecision.QUARANTINE_HOLD
                 reasons.append(
                     f"THERMAL_DRIFT_ALERT: psi={drift.psi:.3f}, cusum={drift.cusum_max:.2f}"
+                    + _oscillation_tag(drift)
                 )
             elif drift.severity == DriftSeverity.WARNING and not is_sparse:
                 decision = ReleaseDecision.QUARANTINE_HOLD
                 reasons.append(
                     f"THERMAL_DRIFT_WARNING: psi={drift.psi:.3f}, cusum={drift.cusum_max:.2f}"
+                    + _oscillation_tag(drift)
+                )
+            elif drift.oscillation_detected:
+                # Even on a sparse/smoothed lane, repeated compressor cycling with
+                # edge-hugging swings is a machine-health warning that must hold.
+                decision = ReleaseDecision.QUARANTINE_HOLD
+                reasons.append(
+                    "COMPRESSOR_CYCLING_OSCILLATION_WARNING: "
+                    f"reversals={drift.oscillation_reversals}, "
+                    f"cycles={drift.oscillation_cycles}, "
+                    f"bound_hugs={drift.bound_hug_count}, "
+                    f"amplitude_c={drift.oscillation_amplitude_c:.2f}"
                 )
 
             if calibration.ood_detected:

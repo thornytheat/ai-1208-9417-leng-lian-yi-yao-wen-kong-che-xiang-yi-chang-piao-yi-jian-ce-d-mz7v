@@ -6,6 +6,7 @@ from collections import deque
 from dataclasses import replace
 from datetime import datetime, timezone
 import math
+import threading
 import time
 from typing import Iterable
 
@@ -93,6 +94,7 @@ class ProbeIntakeService:
 
     def __init__(self, config: IntakeConfig | None = None) -> None:
         self._config = config or IntakeConfig()
+        self._lock = threading.RLock()
         self._buffer: deque[ProbeReading] = deque()
         self._by_key: dict[tuple[str, str], ProbeReading] = {}
         self._watermarks: dict[str, int] = {}
@@ -236,6 +238,10 @@ class ProbeIntakeService:
 
     def ingest_batch(self, payloads: Iterable[RawProbePayload]) -> IntakeBatchResult:
         """Ingest a batch of probe readings, preserving idempotency and counts."""
+        with self._lock:
+            return self._ingest_batch_locked(payloads)
+
+    def _ingest_batch_locked(self, payloads: Iterable[RawProbePayload]) -> IntakeBatchResult:
         accepted: list[ProbeReading] = []
         duplicates: list[str] = []
         rejected: list[tuple[str, str, str]] = []
@@ -292,6 +298,18 @@ class ProbeIntakeService:
         retracted_at_ms: int | None = None,
     ) -> RetractionNotice:
         """Mark a buffered reading as retracted while preserving audit lineage."""
+        with self._lock:
+            return self._retract_reading_locked(
+                shipment_id, reading_id, reason, retracted_at_ms
+            )
+
+    def _retract_reading_locked(
+        self,
+        shipment_id: str,
+        reading_id: str,
+        reason: str,
+        retracted_at_ms: int | None = None,
+    ) -> RetractionNotice:
         ts_ms = (
             retracted_at_ms
             if retracted_at_ms is not None
