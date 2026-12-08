@@ -1,0 +1,65 @@
+{
+  "baselines": [
+    {
+      "lane_id": "LANE-SH-BJ-VAX",
+      "version": 1,
+      "zone_profile": "VACCINE_2_8C",
+      "target_c": 5.0,
+      "prior_mean_c": 4.9,
+      "prior_var_c": 0.64,
+      "prior_strength_n0": 24.0,
+      "prior_alpha0": 1.0,
+      "prior_beta0": 49.0,
+      "probe_bias_c": 0.0,
+      "bin_edges": [-3.0, -1.5, -0.5, 0.5, 1.5, 3.0],
+      "bin_probs": [0.02, 0.08, 0.40, 0.40, 0.08, 0.02]
+    },
+    {
+      "lane_id": "LANE-NEW-XZ-SPARSE",
+      "version": 1,
+      "zone_profile": "VACCINE_2_8C",
+      "target_c": 5.0,
+      "prior_mean_c": 5.0,
+      "prior_var_c": 0.55,
+      "prior_strength_n0": 30.0,
+      "prior_alpha0": 1.0,
+      "prior_beta0": 59.0,
+      "probe_bias_c": 0.0,
+      "bin_edges": [-3.0, -1.5, -0.5, 0.5, 1.5, 3.0],
+      "bin_probs": [0.02, 0.08, 0.40, 0.40, 0.08, 0.02]
+    }
+  ],
+  "shipments": [
+    {
+      "shipment_id": "SHP-2026-VAX-001",
+      "lane_id": "LANE-SH-BJ-VAX",
+      "readings": [
+        {"reading_id": "r-001", "probe_id": "p-front", "event_ts": "2026-03-10T08:00:00Z", "value": 4.8, "unit": "C", "zone_profile": "VACCINE_2_8C"},
+        {"reading_id": "r-002", "probe_id": "p-mid", "event_ts": "2026-03-10T16:05:00+08:00", "value": 41.0, "unit": "F", "zone_profile": "VACCINE_2_8C"},
+        {"reading_id": "r-003", "probe_id": "p-rear", "event_ts": "2026-03-10T08:10:00Z", "value": 278.35, "unit": "K", "zone_profile": "VACCINE_2_8C"},
+        {"reading_id": "r-004", "probe_id": "p-front", "event_ts": "2026-03-10T08:15:00Z", "value": null, "unit": "C", "zone_profile": "VACCINE_2_8C"},
+        {"reading_id": "r-005", "probe_id": "p-mid", "event_ts": "2026-03-10T08:20:00Z", "value": 5.1, "unit": "C", "zone_profile": "VACCINE_2_8C"}
+      ]
+    },
+    {
+      "shipment_id": "SHP-2026-SPARSE-002",
+      "lane_id": "LANE-NEW-XZ-SPARSE",
+      "readings": [
+        {"reading_id": "s-001", "probe_id": "p-1", "event_ts": "2026-03-10T09:00:00Z", "value": 5.2, "unit": "C", "zone_profile": "VACCINE_2_8C"},
+        {"reading_id": "s-002", "probe_id": "p-1", "event_ts": "2026-03-10T09:05:00Z", "value": 8.4, "unit": "C", "zone_profile": "VACCINE_2_8C"},
+        {"reading_id": "s-003", "probe_id": "p-2", "event_ts": "2026-03-10T09:10:00Z", "value": 5.0, "unit": "C", "zone_profile": "VACCINE_2_8C"}
+      ]
+    },
+    {
+      "shipment_id": "SHP-2026-DRIFT-003",
+      "lane_id": "LANE-SH-BJ-VAX",
+      "readings": [
+        {"reading_id": "d-001", "probe_id": "p-1", "event_ts": "2026-03-10T10:00:00Z", "value": 6.2, "unit": "C", "zone_profile": "VACCINE_2_8C"},
+        {"reading_id": "d-002", "probe_id": "p-1", "event_ts": "2026-03-10T10:05:00Z", "value": 8.9, "unit": "C", "zone_profile": "VACCINE_2_8C"},
+        {"reading_id": "d-003", "probe_id": "p-2", "event_ts": "2026-03-10T10:10:00Z", "value": 11.2, "unit": "C", "zone_profile": "VACCINE_2_8C"},
+        {"reading_id": "d-004", "probe_id": "p-2", "event_ts": "2026-03-10T10:15:00Z", "value": 13.8, "unit": "C", "zone_profile": "VACCINE_2_8C"},
+        {"reading_id": "d-005", "probe_id": "p-1", "event_ts": "2026-03-10T10:20:00Z", "value": 14.5, "unit": "C", "zone_profile": "VACCINE_2_8C"}
+      ]
+    }
+  ]
+}

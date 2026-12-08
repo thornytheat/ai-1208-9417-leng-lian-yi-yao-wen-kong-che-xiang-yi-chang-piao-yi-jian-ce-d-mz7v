@@ -1,0 +1,58 @@
+{
+  "service_name": "coldchain-drift-guard",
+  "intake": {
+    "max_buffer_size": 4096,
+    "allowed_lateness_ms": 600000
+  },
+  "zones": {
+    "VACCINE_2_8C": {
+      "target_c": 5.0,
+      "low_c": 2.0,
+      "high_c": 8.0,
+      "hard_low_c": -0.5,
+      "hard_high_c": 12.0
+    },
+    "FROZEN_M20C": {
+      "target_c": -20.0,
+      "low_c": -25.0,
+      "high_c": -15.0,
+      "hard_low_c": -35.0,
+      "hard_high_c": -8.0
+    },
+    "ULTRA_COLD_M70C": {
+      "target_c": -70.0,
+      "low_c": -80.0,
+      "high_c": -60.0,
+      "hard_low_c": -95.0,
+      "hard_high_c": -45.0
+    },
+    "AMBIENT_15_25C": {
+      "target_c": 20.0,
+      "low_c": 15.0,
+      "high_c": 25.0,
+      "hard_low_c": 8.0,
+      "hard_high_c": 32.0
+    }
+  },
+  "shrinkage": {
+    "default_prior_strength_n0": 24.0,
+    "default_alpha0": 1.2,
+    "default_beta0": 48.0,
+    "ewma_alpha": 0.25
+  },
+  "drift": {
+    "window_size": 40,
+    "smooth_eps": 1e-4,
+    "psi_warn": 0.18,
+    "psi_alert": 0.35,
+    "cusum_k": 0.35,
+    "cusum_h": 4.5
+  },
+  "policy": {
+    "min_confident_samples": 15,
+    "quarantine_prob_threshold": 0.35,
+    "recall_prob_threshold": 0.78,
+    "quarantine_rate_threshold": 0.12,
+    "recall_rate_threshold": 0.30
+  }
+}
